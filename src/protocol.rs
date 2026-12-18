@@ -241,7 +241,10 @@ mod tests {
     fn the_manifest_names_the_platform_and_what_it_offers() {
         let manifest = manifest();
         assert_eq!(manifest["publish"]["service"], "YouTube");
-        assert_eq!(manifest["publish"]["offers"], json!(["sign_in", "check", "links"]));
+        assert_eq!(
+            manifest["publish"]["offers"],
+            json!(["sign_in", "check", "links"])
+        );
         assert_eq!(manifest["commands"], json!([]));
         let keys: Vec<&str> = manifest["settings"]
             .as_array()
