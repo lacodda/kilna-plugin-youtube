@@ -147,13 +147,6 @@ impl Words {
         )
     }
 
-    pub fn no_moment(self) -> String {
-        self.say(
-            "The release has no day: give it one in kilna, and it goes out on it.",
-            "У выпуска нет дня: назначьте его в kilna, и выпуск выйдет в этот день.",
-        )
-    }
-
     pub fn nothing_left(self, link: &str) -> String {
         self.say(
             &format!("Already on the channel: {link}. Nothing was left to do."),

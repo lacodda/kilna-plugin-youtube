@@ -218,9 +218,6 @@ fn publish(
     if known.is_none() {
         // Said before a unit is spent.
         ready_file(&step, words)?;
-        if step.moment.is_none() {
-            return Err(Failure::Local(words.no_moment()));
-        }
     }
 
     let mut session = Session::new(client, token, Some(folders.space.clone()));
@@ -258,9 +255,6 @@ fn publish(
     }
 
     let (path, size, mark) = ready_file(&step, words)?;
-    if step.moment.is_none() {
-        return Err(Failure::Local(words.no_moment()));
-    }
     let resume = journal.session(&step.release, &mark);
     // The whole run is paid for before anything is listed or sent: a run
     // the day cannot finish stops here, not halfway.

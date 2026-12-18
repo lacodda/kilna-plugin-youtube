@@ -437,3 +437,49 @@ fn a_call_from_a_kilna_without_folders_is_refused() {
     let outcome = bench.run(&call, &mut Script::default());
     assert!(outcome.error.unwrap().contains("older than 0.224"));
 }
+
+#[test]
+fn a_release_with_no_day_goes_public_now_and_is_out_today() {
+    let bench = Bench::new();
+    let mut subject = bench.subject(false, json!({}));
+    for key in ["date", "time", "at", "cover"] {
+        subject[key] = Value::Null;
+    }
+    let call = bench.call("publish", subject);
+    let mut script = Script::default();
+    script
+        .on("GET", "/channels", channel(0))
+        .on("GET", "/playlistItems", answer(200, json!({"items": []})))
+        .on(
+            "POST",
+            "/upload/youtube/v3/videos",
+            with_header(
+                answer(200, json!({})),
+                "Location",
+                "https://upload.example/now",
+            ),
+        )
+        .on(
+            "PUT",
+            "upload.example/now",
+            answer(
+                200,
+                json!({
+                    "id": "nnnnnnnnnnn",
+                    "snippet": { "title": "Dawn Chorus", "publishedAt": "2026-12-17T12:01:00Z" },
+                    "status": { "privacyStatus": "public" }
+                }),
+            ),
+        );
+    let outcome = bench.run(&call, &mut script);
+    let insert = &script.sent_to("uploadType=resumable")[0];
+    let crate::api::Payload::Json(body) = &insert.payload else {
+        panic!("json")
+    };
+    assert_eq!(body["status"]["privacyStatus"], "public");
+    assert!(body["status"].get("publishAt").is_none());
+    assert_eq!(
+        outcome.released.unwrap().out_on.as_deref(),
+        Some("2026-12-17")
+    );
+}

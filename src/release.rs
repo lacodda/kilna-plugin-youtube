@@ -220,7 +220,8 @@ impl Step {
         })
     }
 
-    /// Whether its moment is far enough ahead to be booked.
+    /// Its moment, when it is far enough ahead to be booked; a release with
+    /// no day, or with its moment gone, goes public now.
     pub fn booked(&self, now: Timestamp) -> Option<Timestamp> {
         self.moment
             .filter(|moment| moment.as_second() > now.as_second() + BOOKING_MARGIN_SECONDS)
