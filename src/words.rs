@@ -382,6 +382,110 @@ impl Words {
         self.say("Checking the channel", "Проверяю канал")
     }
 
+    /// `pins` found nothing to look at: no release out has a pinned
+    /// comment, or every one is up as written.
+    pub fn pins_up(self, up: usize) -> String {
+        if up == 0 {
+            self.say(
+                "No release out on YouTube has a pinned comment written in kilna.",
+                "Ни у одного вышедшего на YouTube выпуска нет закрепа, написанного в kilna.",
+            )
+        } else {
+            self.say(
+                &format!("Every pinned comment is up as written: {up}."),
+                &format!("Все закрепы уже стоят так, как написаны: {up}."),
+            )
+        }
+    }
+
+    pub fn looking_under(self, done: usize, of: usize) -> String {
+        self.say(
+            &format!("Looking under the videos: {done} of {of}"),
+            &format!("Смотрю под видео: {done} из {of}"),
+        )
+    }
+
+    /// What `pins` found to do, and what doing it costs.
+    pub fn pins_looked(
+        self,
+        post: usize,
+        change: usize,
+        found: usize,
+        units: u32,
+        left: u32,
+    ) -> String {
+        let mut said = self.say(
+            &format!("To post: {post}. To change in place: {change}."),
+            &format!("Опубликовать: {post}. Поправить на месте: {change}."),
+        );
+        if found > 0 {
+            said.push(' ');
+            said.push_str(&self.say(
+                &format!("Up already, as written: {found}."),
+                &format!("Уже стоят так, как написаны: {found}."),
+            ));
+        }
+        if units > 0 {
+            said.push(' ');
+            said.push_str(&self.say(
+                &format!("Each costs 50 units: {units} in all, of the {left} today has left."),
+                &format!("Каждый стоит 50 единиц: всего {units} из {left}, оставшихся на сегодня."),
+            ));
+        }
+        said
+    }
+
+    pub fn pin_no_video(self) -> String {
+        self.say(
+            "YouTube has no video under its link.",
+            "У YouTube нет видео по его ссылке.",
+        )
+    }
+
+    pub fn pin_other_channel(self) -> String {
+        self.say(
+            "The video is on another channel than the one this space is signed in to.",
+            "Видео на другом канале, не на том, в который вошло это пространство.",
+        )
+    }
+
+    pub fn pin_not_public(self) -> String {
+        self.say(
+            "Not public yet: YouTube takes no comment under it until it is.",
+            "Ещё не публичное: YouTube не принимает под ним комментарии, пока оно не выйдет.",
+        )
+    }
+
+    pub fn pin_crowded(self, comments: usize) -> String {
+        self.say(
+            &format!("The channel has {comments} comments under it, and YouTube does not say which is pinned: change that one in Studio."),
+            &format!("Под ним {comments} комментариев канала, а какой из них закреплён, YouTube не говорит: поправьте его в Studio."),
+        )
+    }
+
+    pub fn posting_pins(self, done: usize, of: usize) -> String {
+        self.say(
+            &format!("Putting up pinned comments: {done} of {of}"),
+            &format!("Ставлю закрепы: {done} из {of}"),
+        )
+    }
+
+    /// What `pins` put up.
+    pub fn pins_done(self, posted: usize, changed: usize) -> String {
+        let mut said = self.say(
+            &format!("Posted: {posted}. Changed in place: {changed}."),
+            &format!("Опубликовано: {posted}. Поправлено на месте: {changed}."),
+        );
+        if posted > 0 {
+            said.push(' ');
+            said.push_str(&self.say(
+                "YouTube does not let a program pin a comment: open each new one, and choose Pin in its menu.",
+                "YouTube не даёт программе закрепить комментарий: откройте каждый новый и выберите «Закрепить» в его меню.",
+            ));
+        }
+        said
+    }
+
     pub fn looking(self) -> String {
         self.say("Looking for it on the channel", "Ищу его на канале")
     }

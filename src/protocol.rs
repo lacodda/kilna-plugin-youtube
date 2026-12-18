@@ -11,7 +11,9 @@
 //! finds the space's releases on the platform. Since kilna v0.227 it may
 //! offer `numbers`, which reads how the releases that are out did there, and
 //! since kilna v0.228 `comments`, which reads what the audience wrote under
-//! them, and `reply`, which posts an answer written in kilna.
+//! them, and `reply`, which posts an answer written in kilna. Since kilna
+//! v0.229 it may offer `pins`, which looks for the releases whose pinned
+//! comment is not up as written, and puts up the ones the person chose.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -35,7 +37,7 @@ pub fn manifest() -> Value {
         "descriptions": {
             "ru": "Выкладывает выпуски на YouTube: видео с текстами, моментом выхода, обложкой и плейлистами. Каждое пространство входит в свой канал."
         },
-        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers", "comments", "reply"] },
+        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers", "comments", "reply", "pins"] },
         "commands": [],
         "settings": [
             setting("client", "text", json!(""), "OAuth client file",
@@ -74,6 +76,9 @@ pub fn manifest() -> Value {
             setting("playlists_field", "text", json!("playlists"), "Playlists field",
                 "Поле плейлистов", "The key of the release field, or of its meta, that names its playlists, comma-separated.",
                 "Ключ поля выпуска или его меты, где через запятую названы плейлисты."),
+            setting("pinned_field", "text", json!("pinned"), "Pinned comment field",
+                "Поле закрепа", "The key of the release field, or of its meta, that holds the comment the channel pins under the video.",
+                "Ключ поля выпуска или его меты с комментарием, который канал закрепляет под видео."),
         ],
     })
 }
@@ -201,6 +206,8 @@ pub struct Outcome {
     pub comments: Vec<Heard>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub posted: Option<Posted>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<Pin>,
 }
 
 impl Outcome {
@@ -231,6 +238,37 @@ pub struct Heard {
     /// The channel's latest answer under it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply: Option<String>,
+    /// The name of the channel it was written on: the word kilna files it
+    /// under.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+    /// Its day is the page's reckoning, not YouTube's record: kilna keeps a
+    /// day the person gave before over it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rough: bool,
+}
+
+/// A release's pinned comment, as `pins` found it or left it: `post`,
+/// `change` or `found` when it looked; `posted` or `changed` once done.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Pin {
+    pub release: String,
+    pub how: &'static str,
+    /// The words it says, or will.
+    pub text: String,
+    /// The channel's comment under the video: the one to change, or the
+    /// one found or put up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    /// What the comment to change says there now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub was: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// What the plugin keeps of the release, whole, for kilna to keep under
+    /// the plugin's name: none for one only looked at.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub meta: Map<String, Value>,
 }
 
 /// An answer `reply` put up on YouTube.
@@ -293,7 +331,9 @@ mod tests {
         assert_eq!(manifest["publish"]["service"], "YouTube");
         assert_eq!(
             manifest["publish"]["offers"],
-            json!(["sign_in", "check", "links", "numbers", "comments", "reply"])
+            json!([
+                "sign_in", "check", "links", "numbers", "comments", "reply", "pins"
+            ])
         );
         assert_eq!(manifest["commands"], json!([]));
         let keys: Vec<&str> = manifest["settings"]

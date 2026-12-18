@@ -615,6 +615,10 @@ pub struct Thread {
     /// It has more replies than were read with it, and none of those read is
     /// the channel's: the answer may be among the rest.
     pub more: bool,
+    /// The name of the channel whose video it is under.
+    pub channel: Option<String>,
+    /// Its day is the page's reckoning - "3 weeks ago" - not YouTube's record.
+    pub rough: bool,
 }
 
 impl Thread {
@@ -684,6 +688,8 @@ fn thread_of(item: &Value, channel: &str) -> Option<Thread> {
         at: first["publishedAt"].as_str().map(str::to_owned),
         more: answer.is_none() && total > replies.len() as u64,
         answer,
+        channel: None,
+        rough: false,
     })
 }
 
@@ -772,6 +778,116 @@ pub fn answer_of(api: &mut Api, channel: &str, thread: &str) -> Result<Option<St
     )?;
     let replies: Vec<Value> = page["items"].as_array().cloned().unwrap_or_default();
     Ok(answer_among(&replies, channel))
+}
+
+/// Whether a video is public, and the channel it is on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    pub public: bool,
+    pub channel: String,
+}
+
+/// What reading the standing of `videos` videos costs: a unit a page of
+/// fifty.
+pub fn standings_cost(videos: usize) -> u32 {
+    counts_cost(videos)
+}
+
+/// The standing of these videos, by id: a unit a page of fifty. A video
+/// YouTube does not answer for is not there.
+pub fn standings(api: &mut Api, ids: &[String]) -> Result<BTreeMap<String, Standing>, Failure> {
+    let mut found = BTreeMap::new();
+    for chunk in ids.chunks(PAGE) {
+        let joined = chunk.join(",");
+        let page = api.get(
+            "videos",
+            &[("part", "snippet,status"), ("id", &joined)],
+            cost::READ,
+        )?;
+        for item in page["items"].as_array().into_iter().flatten() {
+            let Some(id) = item["id"].as_str() else {
+                continue;
+            };
+            found.insert(
+                id.to_owned(),
+                Standing {
+                    public: item["status"]["privacyStatus"].as_str() == Some("public"),
+                    channel: item["snippet"]["channelId"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                },
+            );
+        }
+    }
+    Ok(found)
+}
+
+/// The channel's own comments under `video`, each its id and its words,
+/// among the newest hundred threads: a unit.
+pub fn own_comments(
+    api: &mut Api,
+    video: &str,
+    channel: &str,
+) -> Result<Vec<(String, String)>, Failure> {
+    let page = api.get(
+        "commentThreads",
+        &[
+            ("part", "snippet"),
+            ("videoId", video),
+            ("maxResults", THREADS_PAGE),
+            ("order", "time"),
+            ("textFormat", "plainText"),
+        ],
+        cost::READ,
+    )?;
+    Ok(page["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let first = &item["snippet"]["topLevelComment"]["snippet"];
+            if first["authorChannelId"]["value"].as_str() != Some(channel) {
+                return None;
+            }
+            let id = item["id"].as_str()?.to_owned();
+            // Its own words, as typed: YouTube hands them to their author.
+            let text = first["textOriginal"]
+                .as_str()
+                .or_else(|| first["textDisplay"].as_str())
+                .unwrap_or("")
+                .to_owned();
+            Some((id, text))
+        })
+        .collect())
+}
+
+/// Post `text` under `video` as the signed-in channel, a comment of its
+/// own: fifty units. Its id.
+pub fn post_comment(api: &mut Api, video: &str, text: &str) -> Result<String, Failure> {
+    let body = serde_json::json!({
+        "snippet": {
+            "videoId": video,
+            "topLevelComment": { "snippet": { "textOriginal": text } }
+        }
+    });
+    let made = api.post("commentThreads", &[("part", "snippet")], body, cost::WRITE)?;
+    made["id"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| Failure::Refused {
+            status: 200,
+            reason: "noComment".to_owned(),
+            message: "YouTube kept no comment".to_owned(),
+        })
+}
+
+/// Give the channel's comment `id` the words `text`, in place: fifty units.
+/// It keeps its place and its pin.
+pub fn change_comment(api: &mut Api, id: &str, text: &str) -> Result<(), Failure> {
+    let body = serde_json::json!({ "id": id, "snippet": { "textOriginal": text } });
+    api.put("comments", &[("part", "snippet")], body, cost::WRITE)?;
+    Ok(())
 }
 
 /// Post `text` under `thread`, as the signed-in channel. The answer's id.

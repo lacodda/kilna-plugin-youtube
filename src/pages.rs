@@ -68,9 +68,9 @@ pub fn read(
     Ok(found)
 }
 
-/// What yt-dlp prints for each video when reading its comments: its id and
-/// every comment as JSON, the newest first.
-const COMMENTS_LINE: &str = "%(id)s\t%(comments)j";
+/// What yt-dlp prints for each video when reading its comments: its id, its
+/// channel's name and every comment, both as JSON, the newest first.
+const COMMENTS_LINE: &str = "%(id)s\t%(channel)j\t%(comments)j";
 
 /// The comment threads under `videos`, read by the yt-dlp at `program` in
 /// one run, the channel's own answers under them; `each` is told how many
@@ -132,11 +132,17 @@ pub fn comments(
 /// One printed line of comments, read into threads: none for a line that is
 /// not one of ours. A video whose comments are off prints none.
 pub fn threads_of(line: &str) -> Option<Vec<Thread>> {
-    let (video, json) = line.trim_end_matches(['\r', '\n']).split_once('\t')?;
+    let (video, rest) = line.trim_end_matches(['\r', '\n']).split_once('\t')?;
     let video = video.trim();
     if video.len() != 11 {
         return None;
     }
+    // JSON escapes a tab: the channel's name holds none of its own.
+    let (channel, json) = rest.split_once('\t')?;
+    let channel = serde_json::from_str::<String>(channel)
+        .ok()
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty());
     let comments: Vec<Value> = serde_json::from_str::<Value>(json)
         .ok()
         .and_then(|value| value.as_array().cloned())
@@ -180,6 +186,9 @@ pub fn threads_of(line: &str) -> Option<Vec<Thread>> {
                         .map(|(_, text)| text.trim().to_owned())
                         .filter(|text| !text.is_empty()),
                     more: false,
+                    channel: channel.clone(),
+                    // A page says "3 weeks ago", and yt-dlp counts back from now.
+                    rough: true,
                 })
             })
             .collect(),
@@ -241,7 +250,8 @@ mod tests {
             { "id": "UgB", "parent": "root", "text": "Pinned words", "author": "@chan",
               "author_is_uploader": true }
         ]);
-        let threads = threads_of(&format!("dQw4w9WgXcQ\t{line}\r\n")).unwrap();
+        let threads =
+            threads_of(&format!("dQw4w9WgXcQ\t\"Example\\tChannel\"\t{line}\r\n")).unwrap();
 
         assert_eq!(threads.len(), 2);
         assert_eq!(threads[0].id, "UgA");
@@ -252,14 +262,21 @@ mod tests {
             "the latest"
         );
         assert_eq!(threads[0].day(), Some("2026-01-01"));
+        assert!(threads[0].rough, "a page's day is its reckoning");
+        assert_eq!(
+            threads[0].channel.as_deref(),
+            Some("Example\tChannel"),
+            "a tab in the name comes escaped"
+        );
         assert!(!threads[0].by_channel);
         assert!(threads[1].by_channel, "the channel's own comment");
         assert_eq!(threads[1].at, None);
         assert_eq!(
-            threads_of("dQw4w9WgXcQ\tNA"),
+            threads_of("dQw4w9WgXcQ\tNA\tNA"),
             Some(Vec::new()),
-            "comments off"
+            "comments off, and no channel said"
         );
+        assert_eq!(threads_of("dQw4w9WgXcQ\t[]"), None, "not a line of ours");
         assert_eq!(threads_of("ERROR: [youtube] gone"), None);
     }
 

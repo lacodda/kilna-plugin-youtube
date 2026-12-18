@@ -353,6 +353,17 @@ impl<'a> Api<'a> {
         let request = Request::new("POST", Self::url(path, query)).payload(Payload::Json(body));
         Ok(self.call(request, units)?.json())
     }
+
+    pub fn put(
+        &mut self,
+        path: &str,
+        query: &[(&str, &str)],
+        body: Value,
+        units: u32,
+    ) -> Result<Value, Failure> {
+        let request = Request::new("PUT", Self::url(path, query)).payload(Payload::Json(body));
+        Ok(self.call(request, units)?.json())
+    }
 }
 
 #[cfg(test)]

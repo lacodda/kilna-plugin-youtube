@@ -51,6 +51,17 @@ pub struct Kept {
     /// The playlists it was added to, by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub playlists: Vec<String>,
+    /// The release's pinned comment, as the channel's comment under the
+    /// video says it (v0.5.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<PinMark>,
+}
+
+/// The channel's comment that is a release's pinned one, and what it says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinMark {
+    pub id: String,
+    pub text: String,
 }
 
 impl Kept {
@@ -133,7 +144,7 @@ fn field(subject: &Value, key: &str) -> Option<Value> {
     })
 }
 
-fn text_field(subject: &Value, key: &str) -> String {
+pub fn text_field(subject: &Value, key: &str) -> String {
     match field(subject, key) {
         Some(Value::String(text)) => text.trim().to_owned(),
         Some(Value::Null) | None => String::new(),

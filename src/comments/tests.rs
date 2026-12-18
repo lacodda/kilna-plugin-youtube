@@ -178,6 +178,12 @@ fn comments_reads_back_to_the_day_and_looks_again_at_the_waiting() {
     );
     let ann = by_id(&outcome, "T1").unwrap();
     assert_eq!(ann.release.as_deref(), Some("r1"));
+    assert_eq!(
+        ann.channel.as_deref(),
+        Some("Example Channel"),
+        "filed under the channel's name"
+    );
+    assert!(!ann.rough, "YouTube's own record of its day");
     assert_eq!(ann.author.as_deref(), Some("@ann"));
     assert_eq!(ann.at.as_deref(), Some("2026-12-15T09:00:00Z"));
     assert_eq!(
@@ -261,6 +267,8 @@ fn with_the_api_refused_the_comments_are_read_from_the_pages() {
         at: Some(at.to_owned()),
         answer: answer.map(str::to_owned),
         more: false,
+        channel: Some("Example Channel".to_owned()),
+        rough: true,
     };
     let read = |videos: &[String]| -> Pages {
         assert_eq!(videos, [SEEN.to_owned(), GONE.to_owned()]);
@@ -281,6 +289,11 @@ fn with_the_api_refused_the_comments_are_read_from_the_pages() {
     assert_eq!(
         by_id(&outcome, "Tw").unwrap().reply.as_deref(),
         Some("Answered there")
+    );
+    assert!(by_id(&outcome, "T1").unwrap().rough);
+    assert_eq!(
+        by_id(&outcome, "T1").unwrap().channel.as_deref(),
+        Some("Example Channel")
     );
     assert!(
         outcome

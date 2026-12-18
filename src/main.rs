@@ -17,6 +17,7 @@ mod journal;
 mod links;
 mod numbers;
 mod pages;
+mod pins;
 mod protocol;
 mod publish;
 mod quota;

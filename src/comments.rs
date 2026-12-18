@@ -118,6 +118,8 @@ fn heard(threads: Vec<Thread>, releases: &BTreeMap<String, String>) -> Vec<Heard
             body: thread.body,
             at: thread.at,
             reply: thread.answer,
+            channel: thread.channel,
+            rough: thread.rough,
         })
         .collect()
 }
@@ -174,6 +176,11 @@ fn by_api(
             thread.answer = answer;
             thread.more = false;
         }
+    }
+    // Every thread read so is under a video of the signed-in channel.
+    let name = Some(channel.title.clone()).filter(|name| !name.is_empty());
+    for thread in &mut threads {
+        thread.channel.clone_from(&name);
     }
     Ok(threads)
 }
