@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.1.1] - 2026-12-18
+
+### Bug Fixes
+- Leave "not signed in" to kilna, and say a lapsed sign-in
+
 ## [0.1.0] - 2026-12-18
 
 ### Features
