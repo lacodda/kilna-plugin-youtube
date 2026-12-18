@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.0] - 2026-12-18
+
+### Features
+- Read how the releases did, through the API or the pages
+
 ## [0.2.0] - 2026-12-18
 
 ### Bug Fixes
