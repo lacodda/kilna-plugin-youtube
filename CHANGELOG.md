@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.0] - 2026-12-18
+
+### Bug Fixes
+- Spell the environment variables as the README does
+
+### Features
+- Find releases on the channel, and say why a run stopped
+
 ## [0.1.1] - 2026-12-18
 
 ### Bug Fixes
