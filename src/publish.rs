@@ -1,5 +1,5 @@
-//! The three calls kilna makes: sign a space in, check it, put a release
-//! out.
+//! The calls kilna makes: sign a space in, check it, put a release out -
+//! and find its releases on the channel, in `links`.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use crate::journal::Journal;
 use crate::protocol::{
     Folders, Invocation, Outcome, Quota, Released, flag_setting, number_setting, text_setting,
 };
-use crate::quota::{Ledger, cost};
+use crate::quota::{self, Ledger, cost};
 use crate::release::{CoverMark, Kept, Step};
 use crate::text;
 use crate::words::Words;
@@ -38,7 +38,10 @@ const PROCESSING_EVERY: Duration = Duration::from_secs(15);
 
 pub fn run(call: &Invocation, world: &mut World) -> Outcome {
     let words = Words::of(call.language.as_deref());
-    if !matches!(call.command.as_str(), "publish" | "sign_in" | "check") {
+    if !matches!(
+        call.command.as_str(),
+        "publish" | "sign_in" | "check" | "links"
+    ) {
         return Outcome::failed(words.unknown(&call.command));
     }
     let Some(folders) = &call.folders else {
@@ -49,9 +52,10 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
     let done = match call.command.as_str() {
         "publish" => publish(call, folders, &mut ledger, world, words),
         "sign_in" => sign_in(call, folders, &mut ledger, world, words),
+        "links" => crate::links::links(call, folders, &mut ledger, world, words),
         _ => check(call, folders, &mut ledger, world, words),
     };
-    let mut outcome = done.unwrap_or_else(|failure| Outcome::failed(words.failure(&failure)));
+    let mut outcome = done.unwrap_or_else(|failure| stopped(&failure, world.now, words));
     outcome.quota = Some(Quota {
         used: f64::from(ledger.spent),
         left: f64::from(ledger.left()),
@@ -60,7 +64,42 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
     outcome
 }
 
-fn client_of(call: &Invocation, folders: &Folders, words: Words) -> Result<Client, Failure> {
+/// A run that failed, said - and, when the release can go round it by hand,
+/// why it stopped, with the time the quota turns on this machine's clock.
+fn stopped(failure: &Failure, now: Timestamp, words: Words) -> Outcome {
+    let mut said = words.failure(failure);
+    let stop = failure.stop();
+    if stop == Some("quota") {
+        let at = quota::turns_at(now);
+        if !at.is_empty() {
+            said = format!("{said} {}", words.turns_here(&at));
+        }
+    }
+    Outcome {
+        stop,
+        ..Outcome::failed(said)
+    }
+}
+
+/// The space's channel is the one it signed in to: a sign-in that now
+/// reaches another puts nothing on it.
+pub(crate) fn on_its_channel(api: &Api, channel: &Channel, words: Words) -> Result<(), Failure> {
+    match api.session.token.channel.clone() {
+        Some(kept) if kept != channel.id => {
+            let was = api.session.token.account.clone().unwrap_or(kept);
+            Err(Failure::Local(
+                words.another_channel(&was, &channel.account()),
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn client_of(
+    call: &Invocation,
+    folders: &Folders,
+    words: Words,
+) -> Result<Client, Failure> {
     Client::of_machine(
         &text_setting(&call.settings, "client", ""),
         &folders.machine,
@@ -232,14 +271,7 @@ fn publish(
     let mut api = Api::new(&mut *world.transport, &mut session, ledger, pause);
     (world.tell)(Some(0.02), &words.checking());
     let channel = youtube::mine(&mut api)?.ok_or_else(|| Failure::Local(words.no_channel()))?;
-    if let Some(kept) = api.session.token.channel.clone()
-        && kept != channel.id
-    {
-        let was = api.session.token.account.clone().unwrap_or(kept);
-        return Err(Failure::Local(
-            words.another_channel(&was, &channel.account()),
-        ));
-    }
+    on_its_channel(&api, &channel, words)?;
 
     if let Some(id) = known {
         match youtube::video(&mut api, &id)? {

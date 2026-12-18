@@ -237,7 +237,14 @@ fn a_day_youtube_says_is_spent_stops_the_run_before_anything_is_sent() {
         ),
     );
     let outcome = bench.run(&call, &mut script);
-    assert!(outcome.error.unwrap().contains("by hand in YouTube Studio"));
+    let error = outcome.error.unwrap();
+    assert!(error.contains("midnight Pacific time"), "{error}");
+    assert!(error.contains("on this computer's clock"), "{error}");
+    assert_eq!(
+        outcome.stop,
+        Some("quota"),
+        "kilna offers the release by hand"
+    );
     assert_eq!(script.sent.len(), 1);
     assert_eq!(bench.ledger().left(), 0, "every space sees the day spent");
 }
@@ -253,6 +260,7 @@ fn a_run_the_day_cannot_finish_sends_nothing() {
     let outcome = bench.run(&call, &mut script);
     let error = outcome.error.unwrap();
     assert!(error.contains("999 units left"), "{error}");
+    assert_eq!(outcome.stop, Some("quota"));
     assert_eq!(script.sent.len(), 1, "the one-unit check alone");
 }
 
@@ -265,6 +273,10 @@ fn words_youtube_would_refuse_are_said_before_a_unit_is_spent() {
     let mut script = Script::default();
     let outcome = bench.run(&call, &mut script);
     assert!(outcome.error.unwrap().contains("< or >"));
+    assert_eq!(
+        outcome.stop, None,
+        "the release's own failure: by hand would not help"
+    );
     assert!(script.sent.is_empty());
 }
 
@@ -413,6 +425,7 @@ fn a_space_never_signed_in_is_told_so() {
         &mut script,
     );
     assert!(published.error.unwrap().contains("not signed in"));
+    assert_eq!(published.stop, Some("signed_out"));
     assert!(script.sent.is_empty());
 }
 

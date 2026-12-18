@@ -24,7 +24,7 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/lacodda/kilna-plugin-youtube/main/tools/install.sh | sh
 ```
 
-The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.224 or later. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
+The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.224 or later; a month in one go, the walk by hand when the quota is spent, and links read back need v0.226. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
 
 ## Your Google Cloud project
 
@@ -54,9 +54,15 @@ What happens then:
 
 An upload cut short - kilna closed, Stop pressed, the connection lost - is taken up where it broke off on the next run, and a video sent whose link did not reach kilna is linked, never sent twice.
 
+**A month in one go** (kilna v0.226). The calendar's menu has **Put out the month on YouTube…**: the releases of the month on screen still to go, one after another, each recorded as soon as it is on the channel.
+
+**When the quota is spent, or the sign-in withdrawn,** the plugin says so - with the time the quota turns on your computer's clock - and kilna offers to put the release, or the rest of the month, out by hand: its file, cover and words to carry over to YouTube Studio, and the link you bring back kept.
+
+**Links read back.** **Find links on YouTube…** - in the calendar's menu and in Settings → Plugins - reads the channel once and matches its videos to the space's releases that have no link yet: by title, with the channel's name in front and every mark left out; the day only tells two of one title apart. A private video with no time to go public is left until it is booked. kilna shows what was found, and keeps only what you leave ticked.
+
 ## Quota
 
-A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
+A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. Reading the channel for links costs 1 unit and 2 more for every 50 videos. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
 
 ## Settings
 
@@ -77,7 +83,7 @@ kilna hands the plugin two folders of its own on this machine, outside the space
 
 ## Status
 
-The plugin is built and tested on Windows, macOS and Linux against a scripted YouTube: a booked upload with its cover and playlists, a video already on the channel, twins, a spent day and a day that cannot pay, a short's cover waiting, a second run sending only what is left, an upload taken up after a break, and a dropped connection. It has not yet been run against a real channel.
+The plugin is built and tested on Windows, macOS and Linux against a scripted YouTube: a booked upload with its cover and playlists, a video already on the channel, twins, a spent day and a day that cannot pay, a short's cover waiting, a second run sending only what is left, an upload taken up after a break, a dropped connection, and links matched by title and told apart by day. It has not yet been run against a real channel.
 
 ## The protocol
 

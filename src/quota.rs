@@ -49,6 +49,29 @@ pub fn quota_day() -> String {
     jiff::Timestamp::now().to_zoned(zone).date().to_string()
 }
 
+/// When the quota day turns - midnight in California - on this machine's
+/// clock, `HH:MM`.
+pub fn turns_at(now: jiff::Timestamp) -> String {
+    turns_in(now, &jiff::tz::TimeZone::system())
+}
+
+fn turns_in(now: jiff::Timestamp, here: &jiff::tz::TimeZone) -> String {
+    let pacific = jiff::tz::TimeZone::get(QUOTA_ZONE).unwrap_or(jiff::tz::TimeZone::UTC);
+    now.to_zoned(pacific.clone())
+        .date()
+        .tomorrow()
+        .ok()
+        .and_then(|day| day.to_zoned(pacific).ok())
+        .map(|midnight| {
+            midnight
+                .timestamp()
+                .to_zoned(here.clone())
+                .strftime("%H:%M")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
 impl Ledger {
     /// The ledger as it stands on `day`: what another day spent is gone.
     pub fn open_on(machine: &Path, limit: u32, day: &str) -> Self {
@@ -149,5 +172,17 @@ mod tests {
     fn the_day_is_pacific() {
         let day = quota_day();
         assert_eq!(day.len(), 10);
+    }
+
+    #[test]
+    fn the_day_turns_at_midnight_in_california_on_this_clock() {
+        let paraguay = jiff::tz::TimeZone::get("America/Asuncion").unwrap();
+        // 18 December, 20:00 in Asuncion is 15:00 in California: the day
+        // turns at California's midnight, 05:00 in Asuncion.
+        let now: jiff::Timestamp = "2026-12-18T23:00:00Z".parse().unwrap();
+        assert_eq!(turns_in(now, &paraguay), "05:00");
+        // In July, both on summer time, it is 04:00.
+        let now: jiff::Timestamp = "2026-07-18T23:00:00Z".parse().unwrap();
+        assert_eq!(turns_in(now, &paraguay), "04:00");
     }
 }

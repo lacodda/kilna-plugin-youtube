@@ -175,6 +175,72 @@ impl Words {
         )
     }
 
+    /// When the quota day turns, on this machine's clock.
+    pub fn turns_here(self, at: &str) -> String {
+        self.say(
+            &format!("That is {at} on this computer's clock."),
+            &format!("По часам этого компьютера это {at}."),
+        )
+    }
+
+    pub fn reading_channel(self) -> String {
+        self.say("Reading the channel", "Читаю канал")
+    }
+
+    /// What `links` read, in a line.
+    pub fn links_read(self, videos: usize, linked: usize) -> String {
+        self.say(
+            &format!(
+                "The channel holds {videos} videos; {linked} of them were linked in kilna already."
+            ),
+            &format!("На канале видео: {videos}; из них уже связаны в kilna: {linked}."),
+        )
+    }
+
+    /// A release whose title the channel holds more than once, none of them
+    /// alone on its day.
+    pub fn link_twins(self, count: usize) -> String {
+        self.say(
+            &format!("{count} videos of this title, and the day tells none apart: link it by hand"),
+            &format!(
+                "видео с таким названием: {count}, и день не выделяет ни одно - свяжите руками"
+            ),
+        )
+    }
+
+    /// A video another release of the same title took.
+    pub fn link_taken(self) -> String {
+        self.say(
+            "its one video of this title went to another release of the same title: link it by hand",
+            "единственное видео с таким названием досталось другому выпуску с тем же названием - свяжите руками",
+        )
+    }
+
+    /// A private video with no moment: its link would say nothing of going
+    /// out.
+    pub fn link_draft(self) -> String {
+        self.say(
+            "private, with no time to go public: link it once it is booked",
+            "приватное, без времени публикации - свяжите, когда оно будет запланировано",
+        )
+    }
+
+    /// A video no release of the space is titled as.
+    pub fn link_stray(self) -> String {
+        self.say(
+            "no release of this space has this title",
+            "в этом пространстве нет выпуска с таким названием",
+        )
+    }
+
+    /// A release found out on another day than it was planned for.
+    pub fn link_other_day(self, day: &str) -> String {
+        self.say(
+            &format!("on YouTube on {day}"),
+            &format!("на YouTube {day}"),
+        )
+    }
+
     pub fn checking(self) -> String {
         self.say("Checking the channel", "Проверяю канал")
     }
@@ -268,12 +334,12 @@ impl Words {
     pub fn failure(self, failure: &Failure) -> String {
         match failure {
             Failure::DayCannotPay { needs, left } => self.say(
-                &format!("The project's quota for today has {left} units left, and this needs {needs}. It turns at midnight Pacific time; put the release out by hand in YouTube Studio meanwhile."),
-                &format!("В квоте проекта на сегодня осталось {left} единиц, а нужно {needs}. Сутки сменятся в полночь по тихоокеанскому времени; до тех пор выложите выпуск руками в YouTube Studio."),
+                &format!("The project's quota for today has {left} units left, and this needs {needs}. It turns at midnight Pacific time."),
+                &format!("В квоте проекта на сегодня осталось {left} единиц, а нужно {needs}. Сутки сменятся в полночь по тихоокеанскому времени."),
             ),
             Failure::Quota => self.say(
-                "YouTube says the project's quota for today is spent. It turns at midnight Pacific time; put the release out by hand in YouTube Studio meanwhile.",
-                "YouTube отвечает, что квота проекта на сегодня исчерпана. Сутки сменятся в полночь по тихоокеанскому времени; до тех пор выложите выпуск руками в YouTube Studio.",
+                "YouTube says the project's quota for today is spent. It turns at midnight Pacific time.",
+                "YouTube отвечает, что квота проекта на сегодня исчерпана. Сутки сменятся в полночь по тихоокеанскому времени.",
             ),
             Failure::SignedOut => self.signed_out(),
             Failure::Refused { status, reason, message } => self.say(

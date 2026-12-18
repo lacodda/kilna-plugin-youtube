@@ -209,6 +209,17 @@ pub enum Failure {
 }
 
 impl Failure {
+    /// Why a run stopped, as kilna reads it beside the error: the day's
+    /// quota is spent, or the space is not signed in - either way the
+    /// release can still go out by hand.
+    pub fn stop(&self) -> Option<&'static str> {
+        match self {
+            Self::DayCannotPay { .. } | Self::Quota => Some("quota"),
+            Self::SignedOut => Some("signed_out"),
+            _ => None,
+        }
+    }
+
     /// The reason Google gives in an error answer.
     pub fn of(response: &Response) -> Self {
         let body = response.json();

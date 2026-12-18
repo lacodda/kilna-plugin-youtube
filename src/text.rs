@@ -124,6 +124,25 @@ pub fn is_short(door_links: &[String]) -> bool {
         .any(|link| link.contains("youtube.com/shorts/"))
 }
 
+/// The video a YouTube link names: `watch?v=`, `youtu.be/`, `shorts/`,
+/// `live/` or `embed/`.
+pub fn video_of_link(url: &str) -> Option<String> {
+    let after = |marker: &str| url.find(marker).map(|at| &url[at + marker.len()..]);
+    let rest = if url.contains("youtube.com/watch") {
+        url.split(['?', '&'])
+            .find_map(|part| part.strip_prefix("v="))
+    } else {
+        ["youtu.be/", "/shorts/", "/live/", "/embed/"]
+            .into_iter()
+            .find_map(after)
+    }?;
+    let id: String = rest
+        .chars()
+        .take_while(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
+        .collect();
+    (!id.is_empty()).then_some(id)
+}
+
 /// The link a video is known by, in its door's form.
 pub fn link_for(short: bool, video: &str) -> String {
     if short {
@@ -138,6 +157,25 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_link_names_its_video_in_every_form_youtube_gives() {
+        for link in [
+            "https://www.youtube.com/watch?v=abc_12-XYZ0",
+            "https://youtube.com/watch?feature=share&v=abc_12-XYZ0&t=3",
+            "https://youtu.be/abc_12-XYZ0?si=x",
+            "https://youtube.com/shorts/abc_12-XYZ0",
+            "https://www.youtube.com/live/abc_12-XYZ0",
+        ] {
+            assert_eq!(
+                video_of_link(link).as_deref(),
+                Some("abc_12-XYZ0"),
+                "{link}"
+            );
+        }
+        assert_eq!(video_of_link("https://vimeo.com/123"), None);
+        assert_eq!(video_of_link("https://youtube.com/watch?list=x"), None);
+    }
 
     #[test]
     fn a_title_is_matched_whatever_its_case_dashes_and_spaces() {

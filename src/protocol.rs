@@ -6,7 +6,9 @@
 //! on; kilna then asks it to `publish` a release, and to `sign_in` and
 //! `check` when it offers them, each with `"target": "publish"` and two
 //! folders of the plugin's own: `machine`, for what holds over every space,
-//! and `space`, for the open space alone.
+//! and `space`, for the open space alone. Since kilna v0.226 a plugin may
+//! say why it stopped - `stop` beside `error` - and offer `links`, which
+//! finds the space's releases on the platform.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -30,7 +32,7 @@ pub fn manifest() -> Value {
         "descriptions": {
             "ru": "Выкладывает выпуски на YouTube: видео с текстами, моментом выхода, обложкой и плейлистами. Каждое пространство входит в свой канал."
         },
-        "publish": { "service": SERVICE, "offers": ["sign_in", "check"] },
+        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links"] },
         "commands": [],
         "settings": [
             setting("client", "text", json!(""), "OAuth client file",
@@ -126,6 +128,32 @@ pub struct Released {
     pub out_on: Option<String>,
 }
 
+/// A release found on the channel, as `links` says it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Found {
+    pub release: String,
+    pub url: String,
+    /// The day it is out, for a public video; none for one booked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out_on: Option<String>,
+    /// What the channel calls it.
+    pub title: String,
+    /// That it went out on another day than planned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// What `links` left without a link, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Left {
+    pub title: String,
+    pub why: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
 /// What a run spent of the day's allowance: `used` is this run's, which
 /// kilna adds to the month it counts, and `left` what the project's day
 /// still holds over every space. No `limit`: kilna holds a month against
@@ -152,6 +180,14 @@ pub struct Outcome {
     pub meta: Map<String, Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quota: Option<Quota>,
+    /// Why the run stopped, beside `error`: `quota` or `signed_out` - the
+    /// release can still go out by hand, and kilna offers that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop: Option<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Found>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<Left>,
 }
 
 impl Outcome {
@@ -205,7 +241,7 @@ mod tests {
     fn the_manifest_names_the_platform_and_what_it_offers() {
         let manifest = manifest();
         assert_eq!(manifest["publish"]["service"], "YouTube");
-        assert_eq!(manifest["publish"]["offers"], json!(["sign_in", "check"]));
+        assert_eq!(manifest["publish"]["offers"], json!(["sign_in", "check", "links"]));
         assert_eq!(manifest["commands"], json!([]));
         let keys: Vec<&str> = manifest["settings"]
             .as_array()

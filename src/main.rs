@@ -12,6 +12,7 @@ mod auth;
 mod browser;
 mod cover;
 mod journal;
+mod links;
 mod protocol;
 mod publish;
 mod quota;
