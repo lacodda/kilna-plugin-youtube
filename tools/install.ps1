@@ -7,8 +7,8 @@ $repo = "lacodda/kilna-plugin-youtube"
 # The tag comes from the /releases/latest redirect rather than the REST API:
 # unauthenticated API calls are capped at 60 per hour per IP, and an installer
 # that fails because someone else on the same address ran it is no installer.
-# $env:KILNA_PLUGIN_YouTube_VERSION pins a specific release.
-$tag = $env:KILNA_PLUGIN_YouTube_VERSION
+# $env:KILNA_PLUGIN_YOUTUBE_VERSION pins a specific release.
+$tag = $env:KILNA_PLUGIN_YOUTUBE_VERSION
 if (-not $tag) {
     $request = [Net.HttpWebRequest]::Create("https://github.com/$repo/releases/latest")
     $request.AllowAutoRedirect = $false
@@ -22,11 +22,11 @@ if (-not $tag) {
     }
 }
 if (-not $tag -or $tag -notmatch '^v\d') {
-    throw "Cannot resolve the latest release of $repo - set `$env:KILNA_PLUGIN_YouTube_VERSION to a tag like v0.1.0"
+    throw "Cannot resolve the latest release of $repo - set `$env:KILNA_PLUGIN_YOUTUBE_VERSION to a tag like v0.1.0"
 }
 
 # kilna looks for plugins in the plugins folder beside its workspace.
-$dir = if ($env:KILNA_PLUGIN_YouTube_DIR) { $env:KILNA_PLUGIN_YouTube_DIR } else { Join-Path $env:APPDATA "com.lacodda.kilna\plugins" }
+$dir = if ($env:KILNA_PLUGIN_YOUTUBE_DIR) { $env:KILNA_PLUGIN_YOUTUBE_DIR } else { Join-Path $env:APPDATA "com.lacodda.kilna\plugins" }
 $name = "kilna-plugin-youtube-$tag-x86_64-pc-windows-msvc"
 $url = "https://github.com/$repo/releases/download/$tag/$name.zip"
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "kilna-plugin-youtube-install-$([guid]::NewGuid())"

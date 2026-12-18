@@ -22,8 +22,8 @@ esac
 
 # The tag comes from the /releases/latest redirect rather than the REST API:
 # unauthenticated API calls are capped at 60 per hour per IP.
-# KILNA_PLUGIN_YouTube_VERSION pins a specific release.
-TAG="${KILNA_PLUGIN_YouTube_VERSION:-}"
+# KILNA_PLUGIN_YOUTUBE_VERSION pins a specific release.
+TAG="${KILNA_PLUGIN_YOUTUBE_VERSION:-}"
 if [ -z "$TAG" ]; then
     LOCATION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" || true)
     TAG="${LOCATION##*/}"
@@ -31,7 +31,7 @@ fi
 case "$TAG" in
     v[0-9]*) ;;
     *)
-        echo "Cannot resolve the latest release of $REPO - set KILNA_PLUGIN_YouTube_VERSION to a tag like v0.1.0" >&2
+        echo "Cannot resolve the latest release of $REPO - set KILNA_PLUGIN_YOUTUBE_VERSION to a tag like v0.1.0" >&2
         exit 1
         ;;
 esac
