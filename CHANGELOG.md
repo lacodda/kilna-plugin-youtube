@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.5.0] - 2026-12-18
+
+### Features
+- Put up each release's pinned comment, and name a comment's channel
+
 ## [0.4.0] - 2026-12-18
 
 ### Features
