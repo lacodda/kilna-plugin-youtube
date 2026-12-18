@@ -1,5 +1,8 @@
-//! The YouTube Data API calls the plugin makes, each with its cost.
+//! The YouTube Data API calls the plugin makes, each with its cost - and
+//! the one YouTube Analytics report it reads, which counts against a quota
+//! of its own.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::Duration;
@@ -19,6 +22,8 @@ pub struct Channel {
     /// The playlist every upload of the channel is in.
     pub uploads: Option<String>,
     pub videos: u32,
+    /// The day the channel was made, `YYYY-MM-DD`: where its numbers begin.
+    pub since: Option<String>,
 }
 
 impl Channel {
@@ -63,6 +68,10 @@ pub fn mine(api: &mut Api) -> Result<Option<Channel>, Failure> {
                 .as_str()
                 .and_then(|count| count.parse().ok())
                 .unwrap_or(0),
+            since: item["snippet"]["publishedAt"]
+                .as_str()
+                .and_then(|at| at.get(..10))
+                .map(str::to_owned),
         }))
 }
 
@@ -171,6 +180,128 @@ pub fn uploads(api: &mut Api, playlist: &str) -> Result<Vec<Video>, Failure> {
         }
     }
     Ok(videos)
+}
+
+/// What everyone sees of a video: its views, likes and comments. A count
+/// YouTube does not say - likes hidden, comments turned off - is none, never
+/// nought.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub views: Option<u64>,
+    pub likes: Option<u64>,
+    pub comments: Option<u64>,
+}
+
+/// What reading the counts of `videos` videos costs: a page of fifty, one
+/// unit each.
+pub fn counts_cost(videos: usize) -> u32 {
+    u32::try_from(videos.div_ceil(PAGE)).unwrap_or(u32::MAX) * cost::READ
+}
+
+/// The counts of these videos, by id: one a page of fifty. A video YouTube
+/// does not answer for - removed, or hidden from this account - is not
+/// there.
+pub fn counts(api: &mut Api, ids: &[String]) -> Result<BTreeMap<String, Counts>, Failure> {
+    let mut found = BTreeMap::new();
+    for chunk in ids.chunks(PAGE) {
+        let joined = chunk.join(",");
+        let page = api.get(
+            "videos",
+            &[("part", "statistics"), ("id", &joined)],
+            cost::READ,
+        )?;
+        for item in page["items"].as_array().into_iter().flatten() {
+            let Some(id) = item["id"].as_str() else {
+                continue;
+            };
+            let count =
+                |key: &str| -> Option<u64> { item["statistics"][key].as_str()?.parse().ok() };
+            found.insert(
+                id.to_owned(),
+                Counts {
+                    views: count("viewCount"),
+                    likes: count("likeCount"),
+                    comments: count("commentCount"),
+                },
+            );
+        }
+    }
+    Ok(found)
+}
+
+/// How a video was watched, as YouTube Analytics says it over its whole
+/// life: what only the channel's owner sees.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Watched {
+    pub minutes: Option<f64>,
+    pub average_seconds: Option<f64>,
+    pub average_percent: Option<f64>,
+    pub subscribers: Option<f64>,
+}
+
+const ANALYTICS: &str = "https://youtubeanalytics.googleapis.com/v2/reports";
+/// The most videos one report of YouTube Analytics answers for.
+const ANALYTICS_PAGE: usize = 200;
+
+/// How these videos of the space's channel were watched from `since` to
+/// `until`, both `YYYY-MM-DD` on Pacific time, by id. YouTube Analytics
+/// keeps a quota of its own: nothing is counted against the day's units.
+pub fn watched(
+    api: &mut Api,
+    ids: &[String],
+    since: &str,
+    until: &str,
+) -> Result<BTreeMap<String, Watched>, Failure> {
+    let mut found = BTreeMap::new();
+    for chunk in ids.chunks(ANALYTICS_PAGE) {
+        let filter = format!("video=={}", chunk.join(","));
+        let max = chunk.len().to_string();
+        let url = crate::api::with_query(
+            ANALYTICS,
+            &[
+                ("ids", "channel==MINE"),
+                ("startDate", since),
+                ("endDate", until),
+                (
+                    "metrics",
+                    "estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained",
+                ),
+                ("dimensions", "video"),
+                ("filters", &filter),
+                ("sort", "-estimatedMinutesWatched"),
+                ("maxResults", &max),
+            ],
+        );
+        let answer = api.signed(Request::new("GET", url))?;
+        if answer.status >= 400 {
+            return Err(Failure::of(&answer));
+        }
+        let body = answer.json();
+        let names: Vec<&str> = body["columnHeaders"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|header| header["name"].as_str().unwrap_or_default())
+            .collect();
+        let at = |name: &str| names.iter().position(|one| *one == name);
+        for row in body["rows"].as_array().into_iter().flatten() {
+            let cell = |name: &str| at(name).and_then(|index| row.get(index));
+            let Some(id) = cell("video").and_then(Value::as_str) else {
+                continue;
+            };
+            let number = |name: &str| cell(name).and_then(Value::as_f64);
+            found.insert(
+                id.to_owned(),
+                Watched {
+                    minutes: number("estimatedMinutesWatched"),
+                    average_seconds: number("averageViewDuration"),
+                    average_percent: number("averageViewPercentage"),
+                    subscribers: number("subscribersGained"),
+                },
+            );
+        }
+    }
+    Ok(found)
 }
 
 /// The videos of the channel a release's title names.

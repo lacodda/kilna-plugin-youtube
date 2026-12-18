@@ -2,7 +2,8 @@
 //!
 //! A kilna publishing plugin: an executable named `kilna-plugin-*`, run once
 //! per call. `--manifest` names the platform; `run` reads one call from
-//! stdin - `sign_in`, `check` or `publish` - and answers on stdout. A space
+//! stdin - `sign_in`, `check`, `publish`, `links` or `numbers` - and answers
+//! on stdout. A space
 //! signs in to its channel through the person's own Google Cloud project;
 //! the sign-in and the day's quota are kept in the folders kilna hands the
 //! plugin, never in the space.
@@ -13,6 +14,8 @@ mod browser;
 mod cover;
 mod journal;
 mod links;
+mod numbers;
+mod pages;
 mod protocol;
 mod publish;
 mod quota;
@@ -81,6 +84,7 @@ fn run() -> Outcome {
         pause: &std::thread::sleep,
         open: &browser::open,
         tell: &protocol::progress,
+        pages: &pages::read,
         now: jiff::Timestamp::now(),
         quota_day: quota::quota_day(),
     };

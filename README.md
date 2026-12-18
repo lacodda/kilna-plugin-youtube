@@ -24,13 +24,13 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/lacodda/kilna-plugin-youtube/main/tools/install.sh | sh
 ```
 
-The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.224 or later; a month in one go, the walk by hand when the quota is spent, and links read back need v0.226. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
+The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.224 or later; a month in one go, the walk by hand when the quota is spent, and links read back need v0.226; numbers, v0.227. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
 
 ## Your Google Cloud project
 
 YouTube lets a program upload only through an OAuth client of a Google Cloud project, and counts what it does against that project's quota. The plugin brings no project of its own: you make one, once, and every channel you have signs in through it.
 
-1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable **YouTube Data API v3** for it.
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable **YouTube Data API v3** for it - and **YouTube Analytics API**, for the watch time and subscribers of [numbers](#numbers).
 2. Under **Google Auth Platform**, set up the consent screen: external, your own address as the support and developer contact, and under **Audience** add the Google accounts of your channels as test users.
 3. Under **Clients**, create a client of the type **Desktop app**, and download its JSON - `client_secret_….json`.
 4. In kilna, **Settings → Plugins → YouTube**: set **OAuth client file** to that file. Once is enough: the plugin keeps a copy on this machine, and every space uses it.
@@ -60,6 +60,17 @@ An upload cut short - kilna closed, Stop pressed, the connection lost - is taken
 
 **Links read back.** **Find links on YouTube…** - in the calendar's menu and in Settings → Plugins - reads the channel once and matches its videos to the space's releases that have no link yet: by title, with the channel's name in front and every mark left out; the day only tells two of one title apart. A private video with no time to go public is left until it is booked. kilna shows what was found, and keeps only what you leave ticked.
 
+## Numbers
+
+**Refresh numbers from YouTube…** (kilna v0.227) - on a release that is out with its link, and for every such release of the space in **Settings → Plugins** - reads how the videos did, by the video each release's own link names:
+
+- **views, likes and comments** - what everyone sees - from YouTube Data API, 1 unit for every 50 videos;
+- **watch time, the average view, how much of it was watched, and subscribers gained** - what only the channel's owner sees - from YouTube Analytics API, over each video's whole life. It keeps a quota of its own; when it is not enabled in your Cloud project, the answer says so and the rest is read all the same.
+
+A count YouTube does not say - likes the channel hides - is left out, never sent as nought. kilna keeps what was read at once, beside the earlier readings, and one undo takes it back.
+
+**When the Data API refuses** - the day's quota is spent, the space is not signed in - views, likes and comments are read from each video's page by [yt-dlp](https://github.com/yt-dlp/yt-dlp), when it is installed: a few seconds a video, and no quota. Watch time and subscribers need the API.
+
 ## Quota
 
 A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. Reading the channel for links costs 1 unit and 2 more for every 50 videos. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
@@ -75,6 +86,7 @@ In kilna: **Settings → Plugins → YouTube**.
 | `synthetic` | on | Declare every video as altered or synthetic content. |
 | `make_playlists` | off | Make a playlist the release names and the channel does not have, public. |
 | `category` | `10` | YouTube's category for every upload; 10 is Music. |
+| `yt_dlp` | `yt-dlp` | The yt-dlp that reads the numbers from each video's page when the API refuses: its path, or its name on PATH. |
 | `title_field`, `description_field`, `tags_field`, `playlists_field` | `title`, `description`, `tags`, `playlists` | The release fields - or keys of its meta - the words are read from. |
 
 ## Where it keeps what
@@ -83,7 +95,7 @@ kilna hands the plugin two folders of its own on this machine, outside the space
 
 ## Status
 
-The plugin is built and tested on Windows, macOS and Linux against a scripted YouTube: a booked upload with its cover and playlists, a video already on the channel, twins, a spent day and a day that cannot pay, a short's cover waiting, a second run sending only what is left, an upload taken up after a break, a dropped connection, and links matched by title and told apart by day. It has not yet been run against a real channel.
+The plugin is built and tested on Windows, macOS and Linux against a scripted YouTube: a booked upload with its cover and playlists, a video already on the channel, twins, a spent day and a day that cannot pay, a short's cover waiting, a second run sending only what is left, an upload taken up after a break, a dropped connection, links matched by title and told apart by day, and numbers read through both APIs, through the pages when the quota is spent, and without the analytics when they are off. It has not yet been run against a real channel.
 
 ## The protocol
 

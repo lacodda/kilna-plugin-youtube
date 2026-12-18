@@ -241,6 +241,81 @@ impl Words {
         )
     }
 
+    pub fn reading_numbers(self) -> String {
+        self.say("Reading the videos' numbers", "Читаю цифры видео")
+    }
+
+    pub fn reading_watched(self) -> String {
+        self.say("Reading watch time", "Читаю время просмотра")
+    }
+
+    pub fn reading_pages(self, done: usize, of: usize) -> String {
+        self.say(
+            &format!("Reading the videos' pages: {done} of {of}"),
+            &format!("Читаю страницы видео: {done} из {of}"),
+        )
+    }
+
+    /// What `numbers` read, in a line.
+    pub fn numbers_read(self, read: usize, asked: usize) -> String {
+        self.say(
+            &format!("Read the numbers of {read} of {asked} releases."),
+            &format!("Прочитаны цифры: {read} из {asked}."),
+        )
+    }
+
+    pub fn not_a_video(self) -> String {
+        self.say(
+            "its link is not a YouTube video",
+            "его ссылка - не видео YouTube",
+        )
+    }
+
+    pub fn not_on_youtube(self) -> String {
+        self.say(
+            "not on YouTube: removed, or hidden from this account",
+            "нет на YouTube: удалено или скрыто от этого аккаунта",
+        )
+    }
+
+    pub fn no_numbers(self) -> String {
+        self.say(
+            "YouTube said none of its numbers",
+            "YouTube не назвал ни одной его цифры",
+        )
+    }
+
+    /// The API refused, and the pages were read instead.
+    pub fn read_from_pages(self, why: &str) -> String {
+        self.say(
+            &format!("{why} Views, likes and comments were read from each video's page instead; watch time and subscribers need the API."),
+            &format!("{why} Просмотры, лайки и комментарии прочитаны со страницы каждого видео; время просмотра и подписки - только через API."),
+        )
+    }
+
+    /// The analytics could not be read; the public counts were.
+    pub fn watched_failed(self, failure: &Failure) -> String {
+        let off = matches!(
+            failure,
+            Failure::Refused { reason, message, .. }
+                if reason == "accessNotConfigured"
+                    || reason == "SERVICE_DISABLED"
+                    || message.contains("has not been used")
+                    || message.contains("is disabled")
+        );
+        if off {
+            return self.say(
+                "Watch time and subscribers need the YouTube Analytics API turned on in your Google Cloud project (APIs & Services - Library); views, likes and comments were read.",
+                "Для времени просмотра и подписок включите YouTube Analytics API в проекте Google Cloud (APIs & Services - Library); просмотры, лайки и комментарии прочитаны.",
+            );
+        }
+        let why = self.failure(failure);
+        self.say(
+            &format!("Watch time and subscribers were not read: {why}"),
+            &format!("Время просмотра и подписки не прочитаны: {why}"),
+        )
+    }
+
     pub fn checking(self) -> String {
         self.say("Checking the channel", "Проверяю канал")
     }

@@ -189,6 +189,7 @@ fn run_with(call: &Invocation, script: &mut Script) -> Outcome {
         pause: &|_| {},
         open: &|_| Ok(()),
         tell: &|_, _| {},
+        pages: &|_, _, _| Err("no yt-dlp here".to_owned()),
         now: "2026-12-17T12:00:00Z".parse().unwrap(),
         quota_day: "2026-12-17".to_owned(),
     };

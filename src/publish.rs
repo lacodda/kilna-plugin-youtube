@@ -20,11 +20,23 @@ use crate::words::Words;
 use crate::youtube::{self, Channel, Upload, Video};
 
 /// What a run needs of the world; a test hands its own.
+/// How the counts of videos are read from their pages: the program, the
+/// videos, and what to tell as they are read.
+pub type Pages<'a> = dyn Fn(
+        &str,
+        &[String],
+        &dyn Fn(usize),
+    ) -> Result<std::collections::BTreeMap<String, crate::youtube::Counts>, String>
+    + 'a;
+
 pub struct World<'a> {
     pub transport: &'a mut dyn Transport,
     pub pause: &'a dyn Fn(Duration),
     pub open: &'a dyn Fn(&str) -> Result<(), String>,
     pub tell: &'a dyn Fn(Option<f64>, &str),
+    /// Read videos' public counts from their pages, by a yt-dlp named by
+    /// path or on PATH, saying how many so far (v0.227).
+    pub pages: &'a Pages<'a>,
     pub now: Timestamp,
     /// The Pacific day the quota is counted on.
     pub quota_day: String,
@@ -40,7 +52,7 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
     let words = Words::of(call.language.as_deref());
     if !matches!(
         call.command.as_str(),
-        "publish" | "sign_in" | "check" | "links"
+        "publish" | "sign_in" | "check" | "links" | "numbers"
     ) {
         return Outcome::failed(words.unknown(&call.command));
     }
@@ -53,6 +65,7 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
         "publish" => publish(call, folders, &mut ledger, world, words),
         "sign_in" => sign_in(call, folders, &mut ledger, world, words),
         "links" => crate::links::links(call, folders, &mut ledger, world, words),
+        "numbers" => crate::numbers::numbers(call, folders, &mut ledger, world, words),
         _ => check(call, folders, &mut ledger, world, words),
     };
     let mut outcome = done.unwrap_or_else(|failure| stopped(&failure, world.now, words));

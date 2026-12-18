@@ -8,7 +8,8 @@
 //! folders of the plugin's own: `machine`, for what holds over every space,
 //! and `space`, for the open space alone. Since kilna v0.226 a plugin may
 //! say why it stopped - `stop` beside `error` - and offer `links`, which
-//! finds the space's releases on the platform.
+//! finds the space's releases on the platform. Since kilna v0.227 it may
+//! offer `numbers`, which reads how the releases that are out did there.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -32,7 +33,7 @@ pub fn manifest() -> Value {
         "descriptions": {
             "ru": "Выкладывает выпуски на YouTube: видео с текстами, моментом выхода, обложкой и плейлистами. Каждое пространство входит в свой канал."
         },
-        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links"] },
+        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers"] },
         "commands": [],
         "settings": [
             setting("client", "text", json!(""), "OAuth client file",
@@ -55,6 +56,10 @@ pub fn manifest() -> Value {
                 "Категория",
                 "YouTube's category id for every upload: 10 is Music.",
                 "Номер категории YouTube для каждой загрузки: 10 - «Музыка»."),
+            setting("yt_dlp", "text", json!("yt-dlp"), "yt-dlp program",
+                "Программа yt-dlp",
+                "When YouTube's API refuses - the day's quota is spent, the space is not signed in - views, likes and comments are read from each video's page by yt-dlp: its path, or its name on PATH. Watch time and subscribers need the API.",
+                "Когда API YouTube отказывает - квота дня исчерпана, пространство не вошло, - просмотры, лайки и комментарии читаются со страницы каждого видео программой yt-dlp: её путь или имя в PATH. Время просмотра и подписки - только через API."),
             setting("title_field", "text", json!("title"), "Title field",
                 "Поле заголовка", "The key of the release field the title is read from.",
                 "Ключ поля выпуска, из которого берётся заголовок."),
@@ -188,6 +193,8 @@ pub struct Outcome {
     pub links: Vec<Found>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left: Vec<Left>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub numbers: Vec<Reading>,
 }
 
 impl Outcome {
@@ -197,6 +204,14 @@ impl Outcome {
             ..Self::default()
         }
     }
+}
+
+/// What `numbers` read of one release, under the keys kilna keeps a
+/// release's numbers by: none it was not told is sent.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Reading {
+    pub release: String,
+    pub values: std::collections::BTreeMap<String, f64>,
 }
 
 /// Say how far along a run is, on stderr, as kilna reads it: a share from
@@ -243,7 +258,7 @@ mod tests {
         assert_eq!(manifest["publish"]["service"], "YouTube");
         assert_eq!(
             manifest["publish"]["offers"],
-            json!(["sign_in", "check", "links"])
+            json!(["sign_in", "check", "links", "numbers"])
         );
         assert_eq!(manifest["commands"], json!([]));
         let keys: Vec<&str> = manifest["settings"]
