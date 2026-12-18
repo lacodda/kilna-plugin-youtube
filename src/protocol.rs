@@ -9,7 +9,9 @@
 //! and `space`, for the open space alone. Since kilna v0.226 a plugin may
 //! say why it stopped - `stop` beside `error` - and offer `links`, which
 //! finds the space's releases on the platform. Since kilna v0.227 it may
-//! offer `numbers`, which reads how the releases that are out did there.
+//! offer `numbers`, which reads how the releases that are out did there, and
+//! since kilna v0.228 `comments`, which reads what the audience wrote under
+//! them, and `reply`, which posts an answer written in kilna.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -33,7 +35,7 @@ pub fn manifest() -> Value {
         "descriptions": {
             "ru": "Выкладывает выпуски на YouTube: видео с текстами, моментом выхода, обложкой и плейлистами. Каждое пространство входит в свой канал."
         },
-        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers"] },
+        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers", "comments", "reply"] },
         "commands": [],
         "settings": [
             setting("client", "text", json!(""), "OAuth client file",
@@ -58,8 +60,8 @@ pub fn manifest() -> Value {
                 "Номер категории YouTube для каждой загрузки: 10 - «Музыка»."),
             setting("yt_dlp", "text", json!("yt-dlp"), "yt-dlp program",
                 "Программа yt-dlp",
-                "When YouTube's API refuses - the day's quota is spent, the space is not signed in - views, likes and comments are read from each video's page by yt-dlp: its path, or its name on PATH. Watch time and subscribers need the API.",
-                "Когда API YouTube отказывает - квота дня исчерпана, пространство не вошло, - просмотры, лайки и комментарии читаются со страницы каждого видео программой yt-dlp: её путь или имя в PATH. Время просмотра и подписки - только через API."),
+                "When YouTube's API refuses - the day's quota is spent, the space is not signed in - views, likes and comments, and the comments' words, are read from each video's page by yt-dlp: its path, or its name on PATH. Watch time and subscribers need the API.",
+                "Когда API YouTube отказывает - квота дня исчерпана, пространство не вошло, - просмотры, лайки, комментарии и их тексты читаются со страницы каждого видео программой yt-dlp: её путь или имя в PATH. Время просмотра и подписки - только через API."),
             setting("title_field", "text", json!("title"), "Title field",
                 "Поле заголовка", "The key of the release field the title is read from.",
                 "Ключ поля выпуска, из которого берётся заголовок."),
@@ -195,6 +197,10 @@ pub struct Outcome {
     pub left: Vec<Left>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub numbers: Vec<Reading>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Heard>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub posted: Option<Posted>,
 }
 
 impl Outcome {
@@ -204,6 +210,35 @@ impl Outcome {
             ..Self::default()
         }
     }
+}
+
+/// A comment the audience wrote, as `comments` hands it to kilna: the first
+/// comment of a thread, and the channel's answer under it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Heard {
+    /// The thread, by YouTube's id.
+    pub id: String,
+    /// The release it is under, when it is under one kilna handed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    pub body: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The channel's latest answer under it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
+}
+
+/// An answer `reply` put up on YouTube.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Posted {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// What `numbers` read of one release, under the keys kilna keeps a
@@ -258,7 +293,7 @@ mod tests {
         assert_eq!(manifest["publish"]["service"], "YouTube");
         assert_eq!(
             manifest["publish"]["offers"],
-            json!(["sign_in", "check", "links", "numbers"])
+            json!(["sign_in", "check", "links", "numbers", "comments", "reply"])
         );
         assert_eq!(manifest["commands"], json!([]));
         let keys: Vec<&str> = manifest["settings"]

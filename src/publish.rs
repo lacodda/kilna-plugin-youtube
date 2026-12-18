@@ -29,6 +29,11 @@ pub type Pages<'a> = dyn Fn(
     ) -> Result<std::collections::BTreeMap<String, crate::youtube::Counts>, String>
     + 'a;
 
+/// Read the comment threads under videos from their pages: the way round a
+/// refusal of the API for `comments`.
+pub type CommentPages<'a> =
+    dyn Fn(&str, &[String], &dyn Fn(usize)) -> Result<Vec<crate::youtube::Thread>, String> + 'a;
+
 pub struct World<'a> {
     pub transport: &'a mut dyn Transport,
     pub pause: &'a dyn Fn(Duration),
@@ -37,6 +42,9 @@ pub struct World<'a> {
     /// Read videos' public counts from their pages, by a yt-dlp named by
     /// path or on PATH, saying how many so far (v0.227).
     pub pages: &'a Pages<'a>,
+    /// Read the comments under videos from their pages, by the same yt-dlp,
+    /// saying how many videos so far (v0.228).
+    pub comment_pages: &'a CommentPages<'a>,
     pub now: Timestamp,
     /// The Pacific day the quota is counted on.
     pub quota_day: String,
@@ -52,7 +60,7 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
     let words = Words::of(call.language.as_deref());
     if !matches!(
         call.command.as_str(),
-        "publish" | "sign_in" | "check" | "links" | "numbers"
+        "publish" | "sign_in" | "check" | "links" | "numbers" | "comments" | "reply"
     ) {
         return Outcome::failed(words.unknown(&call.command));
     }
@@ -66,6 +74,8 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
         "sign_in" => sign_in(call, folders, &mut ledger, world, words),
         "links" => crate::links::links(call, folders, &mut ledger, world, words),
         "numbers" => crate::numbers::numbers(call, folders, &mut ledger, world, words),
+        "comments" => crate::comments::comments(call, folders, &mut ledger, world, words),
+        "reply" => crate::comments::reply(call, folders, &mut ledger, world, words),
         _ => check(call, folders, &mut ledger, world, words),
     };
     let mut outcome = done.unwrap_or_else(|failure| stopped(&failure, world.now, words));

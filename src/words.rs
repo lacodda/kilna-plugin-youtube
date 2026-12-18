@@ -293,6 +293,68 @@ impl Words {
         )
     }
 
+    pub fn reading_comments(self, read: usize) -> String {
+        self.say(
+            &format!("Reading the comments: {read} so far"),
+            &format!("Читаю комментарии: прочитано {read}"),
+        )
+    }
+
+    pub fn reading_waiting(self, of: usize) -> String {
+        self.say(
+            &format!("Looking again at {of} comments that wait for an answer"),
+            &format!("Смотрю ещё раз {of} комментариев, ждущих ответа"),
+        )
+    }
+
+    pub fn reading_comment_pages(self, done: usize, of: usize) -> String {
+        self.say(
+            &format!("Reading the comments on the videos' pages: {done} of {of}"),
+            &format!("Читаю комментарии на страницах видео: {done} из {of}"),
+        )
+    }
+
+    /// What `comments` read, in a line.
+    pub fn comments_read(self, threads: usize, answered: usize) -> String {
+        self.say(
+            &format!("Read {threads} comments, {answered} of them answered by the channel."),
+            &format!("Прочитано комментариев: {threads}, из них канал ответил на {answered}."),
+        )
+    }
+
+    /// The comments were read from the pages: the API refused.
+    pub fn comments_from_pages(self, why: &str) -> String {
+        self.say(
+            &format!("{why} The comments were read from the pages of the space's videos instead, with their days as near as a page says them."),
+            &format!("{why} Комментарии прочитаны со страниц видео пространства, а их дни - настолько точно, насколько их называет страница."),
+        )
+    }
+
+    pub fn posting(self) -> String {
+        self.say("Posting the answer", "Публикую ответ")
+    }
+
+    pub fn answer_posted(self) -> String {
+        self.say(
+            "The answer is up under the comment.",
+            "Ответ опубликован под комментарием.",
+        )
+    }
+
+    pub fn no_thread(self) -> String {
+        self.say(
+            "kilna named no comment to answer.",
+            "kilna не назвала комментарий, на который отвечать.",
+        )
+    }
+
+    pub fn no_answer(self) -> String {
+        self.say(
+            "The answer is empty: write it first.",
+            "Ответ пуст: сначала напишите его.",
+        )
+    }
+
     /// The analytics could not be read; the public counts were.
     pub fn watched_failed(self, failure: &Failure) -> String {
         let off = matches!(

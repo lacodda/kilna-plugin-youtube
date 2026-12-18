@@ -595,6 +595,201 @@ pub fn add_to_playlist(api: &mut Api, playlist: &str, id: &str) -> Result<(), Fa
     }
 }
 
+/// A comment thread under one of the channel's videos: its first comment,
+/// and the channel's own answer under it when the channel gave one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Thread {
+    /// The thread, by YouTube's id: its first comment's id.
+    pub id: String,
+    /// The video it is under.
+    pub video: Option<String>,
+    pub author: Option<String>,
+    /// Whether the channel itself wrote it: not one the audience wrote.
+    pub by_channel: bool,
+    /// What it says, as plain text.
+    pub body: String,
+    /// When it was written, an RFC 3339 instant.
+    pub at: Option<String>,
+    /// The channel's latest answer under it, among the replies read.
+    pub answer: Option<String>,
+    /// It has more replies than were read with it, and none of those read is
+    /// the channel's: the answer may be among the rest.
+    pub more: bool,
+}
+
+impl Thread {
+    /// The day it was written, `YYYY-MM-DD`.
+    pub fn day(&self) -> Option<&str> {
+        self.at.as_deref().and_then(|at| at.get(..10))
+    }
+
+    /// Where it stands on YouTube.
+    pub fn url(&self) -> Option<String> {
+        let video = self.video.as_deref()?;
+        Some(format!(
+            "https://www.youtube.com/watch?v={video}&lc={}",
+            self.id
+        ))
+    }
+}
+
+/// The most threads one page of `commentThreads` holds.
+const THREADS_PAGE: &str = "100";
+
+/// The channel's latest answer among `replies`, each a comment resource.
+fn answer_among(replies: &[Value], channel: &str) -> Option<String> {
+    replies
+        .iter()
+        .map(|reply| &reply["snippet"])
+        .filter(|snippet| snippet["authorChannelId"]["value"].as_str() == Some(channel))
+        .max_by(|a, b| {
+            a["publishedAt"]
+                .as_str()
+                .unwrap_or("")
+                .cmp(b["publishedAt"].as_str().unwrap_or(""))
+        })
+        .and_then(|snippet| {
+            snippet["textOriginal"]
+                .as_str()
+                .or_else(|| snippet["textDisplay"].as_str())
+        })
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
+/// A `commentThread` resource read, for the channel `channel`.
+fn thread_of(item: &Value, channel: &str) -> Option<Thread> {
+    let id = item["id"].as_str()?.to_owned();
+    let snippet = &item["snippet"];
+    let first = &snippet["topLevelComment"]["snippet"];
+    let replies: Vec<Value> = item["replies"]["comments"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let answer = answer_among(&replies, channel);
+    let total = snippet["totalReplyCount"].as_u64().unwrap_or(0);
+    Some(Thread {
+        id,
+        video: snippet["videoId"]
+            .as_str()
+            .or_else(|| first["videoId"].as_str())
+            .map(str::to_owned),
+        author: first["authorDisplayName"].as_str().map(str::to_owned),
+        by_channel: first["authorChannelId"]["value"].as_str() == Some(channel),
+        body: first["textDisplay"]
+            .as_str()
+            .or_else(|| first["textOriginal"].as_str())
+            .unwrap_or("")
+            .to_owned(),
+        at: first["publishedAt"].as_str().map(str::to_owned),
+        more: answer.is_none() && total > replies.len() as u64,
+        answer,
+    })
+}
+
+/// The threads under the videos of `channel`, newest first, back to the day
+/// `since` - every one, without it - a unit a page of a hundred; `each` is
+/// told how many are read so far. Reading stops after a page whose every
+/// thread is older than `since`: the order is YouTube's, and a thread an
+/// old one's reply brought up does not end the read early.
+pub fn threads(
+    api: &mut Api,
+    channel: &str,
+    since: Option<&str>,
+    each: &dyn Fn(usize),
+) -> Result<Vec<Thread>, Failure> {
+    let mut found = Vec::new();
+    let mut token: Option<String> = None;
+    loop {
+        let mut query = vec![
+            ("part", "snippet,replies"),
+            ("allThreadsRelatedToChannelId", channel),
+            ("maxResults", THREADS_PAGE),
+            ("order", "time"),
+            ("textFormat", "plainText"),
+        ];
+        if let Some(token) = &token {
+            query.push(("pageToken", token));
+        }
+        let page = api.get("commentThreads", &query, cost::READ)?;
+        let mut any_since = false;
+        for item in page["items"].as_array().into_iter().flatten() {
+            let Some(thread) = thread_of(item, channel) else {
+                continue;
+            };
+            let old = since.is_some_and(|since| thread.day().is_some_and(|day| day < since));
+            if !old {
+                any_since = true;
+                found.push(thread);
+            }
+        }
+        each(found.len());
+        token = page["nextPageToken"].as_str().map(str::to_owned);
+        if token.is_none() || (since.is_some() && !any_since) {
+            return Ok(found);
+        }
+    }
+}
+
+/// The threads named, fifty a unit: the ones that wait, looked at again. A
+/// thread gone from YouTube is not there.
+pub fn threads_by_id(api: &mut Api, channel: &str, ids: &[String]) -> Result<Vec<Thread>, Failure> {
+    let mut found = Vec::new();
+    for chunk in ids.chunks(PAGE) {
+        let joined = chunk.join(",");
+        let page = api.get(
+            "commentThreads",
+            &[
+                ("part", "snippet,replies"),
+                ("id", &joined),
+                ("textFormat", "plainText"),
+            ],
+            cost::READ,
+        )?;
+        found.extend(
+            page["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|item| thread_of(item, channel)),
+        );
+    }
+    Ok(found)
+}
+
+/// The channel's latest answer among every reply of `thread`, a unit: for a
+/// thread with more replies than came with it.
+pub fn answer_of(api: &mut Api, channel: &str, thread: &str) -> Result<Option<String>, Failure> {
+    let page = api.get(
+        "comments",
+        &[
+            ("part", "snippet"),
+            ("parentId", thread),
+            ("maxResults", THREADS_PAGE),
+            ("textFormat", "plainText"),
+        ],
+        cost::READ,
+    )?;
+    let replies: Vec<Value> = page["items"].as_array().cloned().unwrap_or_default();
+    Ok(answer_among(&replies, channel))
+}
+
+/// Post `text` under `thread`, as the signed-in channel. The answer's id.
+pub fn answer(api: &mut Api, thread: &str, text: &str) -> Result<String, Failure> {
+    let body = serde_json::json!({
+        "snippet": { "parentId": thread, "textOriginal": text }
+    });
+    let made = api.post("comments", &[("part", "snippet")], body, cost::WRITE)?;
+    made["id"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| Failure::Refused {
+            status: 200,
+            reason: "noComment".to_owned(),
+            message: "YouTube kept no answer".to_owned(),
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

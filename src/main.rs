@@ -11,6 +11,7 @@
 mod api;
 mod auth;
 mod browser;
+mod comments;
 mod cover;
 mod journal;
 mod links;
@@ -85,6 +86,7 @@ fn run() -> Outcome {
         open: &browser::open,
         tell: &protocol::progress,
         pages: &pages::read,
+        comment_pages: &pages::comments,
         now: jiff::Timestamp::now(),
         quota_day: quota::quota_day(),
     };
