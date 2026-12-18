@@ -40,8 +40,8 @@ impl Words {
 
     pub fn no_client(self) -> String {
         self.say(
-            "Set the OAuth client file in Settings - Plugins first: the client_secret.json of your Google Cloud project.",
-            "Сначала укажите файл OAuth-клиента в «Настройки - Плагины»: client_secret.json вашего проекта Google Cloud.",
+            "Set the OAuth client file in Settings - Plugins first: the client_secret.json of your Google Cloud project. Once is enough for every space of this machine.",
+            "Сначала укажите файл OAuth-клиента в «Настройки - Плагины»: client_secret.json вашего проекта Google Cloud. Одного раза хватит всем пространствам этой машины.",
         )
     }
 

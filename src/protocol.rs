@@ -35,8 +35,8 @@ pub fn manifest() -> Value {
         "settings": [
             setting("client", "text", json!(""), "OAuth client file",
                 "Путь к файлу OAuth-клиента",
-                "The client_secret.json of your Google Cloud project's desktop OAuth client. One project serves every channel.",
-                "client_secret.json настольного OAuth-клиента вашего проекта Google Cloud. Один проект обслуживает все каналы."),
+                "The client_secret.json of your Google Cloud project's desktop OAuth client. Set once: one project serves every channel, and every space on this machine uses the client set last.",
+                "client_secret.json настольного OAuth-клиента вашего проекта Google Cloud. Указывается один раз: один проект обслуживает все каналы, и все пространства этой машины берут последний указанный."),
             setting("daily_quota", "number", json!(10000), "Units a day",
                 "Единиц в сутки",
                 "The project's YouTube Data API quota a day, shared by every space. An upload takes about 1 600.",

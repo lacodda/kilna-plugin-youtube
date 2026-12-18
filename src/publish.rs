@@ -60,8 +60,12 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
     outcome
 }
 
-fn client_of(call: &Invocation, words: Words) -> Result<Client, Failure> {
-    Client::read(&text_setting(&call.settings, "client", ""), words)
+fn client_of(call: &Invocation, folders: &Folders, words: Words) -> Result<Client, Failure> {
+    Client::of_machine(
+        &text_setting(&call.settings, "client", ""),
+        &folders.machine,
+        words,
+    )
 }
 
 fn sign_in(
@@ -71,7 +75,7 @@ fn sign_in(
     world: &mut World,
     words: Words,
 ) -> Result<Outcome, Failure> {
-    let client = client_of(call, words)?;
+    let client = client_of(call, folders, words)?;
     (world.tell)(None, &words.opening_browser());
     let token = auth::sign_in(
         &mut *world.transport,
@@ -107,7 +111,7 @@ fn check(
     world: &mut World,
     words: Words,
 ) -> Result<Outcome, Failure> {
-    let client = client_of(call, words)?;
+    let client = client_of(call, folders, words)?;
     let signed_out = || Outcome {
         message: Some(words.signed_out()),
         ..Outcome::default()
@@ -197,7 +201,7 @@ fn publish(
     world: &mut World,
     words: Words,
 ) -> Result<Outcome, Failure> {
-    let client = client_of(call, words)?;
+    let client = client_of(call, folders, words)?;
     let token = Token::load(&folders.space)
         .filter(|token| token.client == client.id)
         .ok_or(Failure::SignedOut)?;

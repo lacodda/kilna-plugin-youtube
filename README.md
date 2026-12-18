@@ -33,7 +33,7 @@ YouTube lets a program upload only through an OAuth client of a Google Cloud pro
 1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable **YouTube Data API v3** for it.
 2. Under **Google Auth Platform**, set up the consent screen: external, your own address as the support and developer contact, and under **Audience** add the Google accounts of your channels as test users.
 3. Under **Clients**, create a client of the type **Desktop app**, and download its JSON - `client_secret_….json`.
-4. In kilna, **Settings → Plugins → YouTube**: set **OAuth client file** to that file.
+4. In kilna, **Settings → Plugins → YouTube**: set **OAuth client file** to that file. Once is enough: the plugin keeps a copy on this machine, and every space uses it.
 
 While the consent screen is in testing, Google ends a sign-in after seven days. Publishing the app (**Audience → Publish app**) keeps a sign-in until you withdraw it; for your own channels Google does not need to verify it, and shows a warning on the consent page you can pass.
 
@@ -64,7 +64,7 @@ In kilna: **Settings → Plugins → YouTube**.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `client` | empty | The OAuth client file of your Google Cloud project. |
+| `client` | empty | The OAuth client file of your Google Cloud project. Kept as a copy for every space of this machine: a space with this empty uses the client set last. |
 | `daily_quota` | `10000` | The project's units a day, when Google raised them. |
 | `synthetic` | on | Declare every video as altered or synthetic content. |
 | `make_playlists` | off | Make a playlist the release names and the channel does not have, public. |
@@ -73,7 +73,7 @@ In kilna: **Settings → Plugins → YouTube**.
 
 ## Where it keeps what
 
-kilna hands the plugin two folders of its own on this machine, outside the space, which is copied and moved: `plugin-data/kilna-plugin-youtube/` for the day's quota, and `…/spaces/<space>/` for a space's sign-in (`token.json`) and the uploads it has under way (`uploads.json`). Signing a space out is deleting its `token.json`.
+kilna hands the plugin two folders of its own on this machine, outside the space, which is copied and moved: `plugin-data/kilna-plugin-youtube/` for the day's quota and the OAuth client (`client.json`), and `…/spaces/<space>/` for a space's sign-in (`token.json`) and the uploads it has under way (`uploads.json`). Signing a space out is deleting its `token.json`.
 
 ## Status
 

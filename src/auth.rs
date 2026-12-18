@@ -61,26 +61,51 @@ struct ClientEntry {
 }
 
 impl Client {
-    /// The client a setting names; the setting empty or the file unread is
-    /// said in the window's words.
+    /// The client a setting names; the file unread is said in the window's
+    /// words.
     pub fn read(path: &str, words: Words) -> Result<Self, Failure> {
-        if path.trim().is_empty() {
-            return Err(Failure::Local(words.no_client()));
-        }
         let bad = |why: String| Failure::Local(words.bad_client(path, &why));
         let text = std::fs::read_to_string(path.trim()).map_err(|cause| bad(cause.to_string()))?;
-        let file: ClientFile =
-            serde_json::from_str(&text).map_err(|cause| bad(cause.to_string()))?;
+        Self::parse(&text).map_err(bad)
+    }
+
+    fn parse(text: &str) -> Result<Self, String> {
+        let file: ClientFile = serde_json::from_str(text).map_err(|cause| cause.to_string())?;
         let entry = file
             .installed
             .or(file.web)
-            .ok_or_else(|| bad("no \"installed\" client in it".to_owned()))?;
+            .ok_or_else(|| "no \"installed\" client in it".to_owned())?;
         Ok(Self {
             id: entry.client_id,
             secret: entry.client_secret,
             auth_uri: entry.auth_uri.unwrap_or_else(|| AUTH_URI.to_owned()),
             token_uri: entry.token_uri.unwrap_or_else(|| TOKEN_URI.to_owned()),
         })
+    }
+
+    /// The client of this machine. One Cloud project signs every channel
+    /// in, and a plugin's settings belong to a space: so the file a setting
+    /// names is kept as a copy in the machine's folder, and a space whose
+    /// setting is empty uses that copy. The client named last wins.
+    pub fn of_machine(setting: &str, machine: &Path, words: Words) -> Result<Self, Failure> {
+        let kept = machine.join("client.json");
+        if setting.trim().is_empty() {
+            let text =
+                std::fs::read_to_string(&kept).map_err(|_| Failure::Local(words.no_client()))?;
+            return Self::parse(&text).map_err(|why| {
+                Failure::Local(words.bad_client(&kept.display().to_string(), &why))
+            });
+        }
+        let client = Self::read(setting, words)?;
+        let text = std::fs::read_to_string(setting.trim()).unwrap_or_default();
+        if std::fs::read_to_string(&kept).ok().as_deref() != Some(text.as_str()) {
+            let _ = std::fs::create_dir_all(machine);
+            let landing = machine.join("client.json.part");
+            if write_private(&landing, text.as_bytes()).is_ok() {
+                let _ = std::fs::rename(&landing, &kept);
+            }
+        }
+        Ok(client)
     }
 
     #[cfg(test)]
@@ -485,6 +510,34 @@ mod tests {
         assert!(
             matches!(Client::read("/no/such/file.json", Words::Ru), Err(Failure::Local(why)) if why.contains("не читается"))
         );
+    }
+
+    #[test]
+    fn the_client_named_once_serves_every_space_of_the_machine() {
+        let dir = tempfile::tempdir().unwrap();
+        let machine = dir.path().join("machine");
+        let path = dir.path().join("client_secret.json");
+        std::fs::write(
+            &path,
+            r#"{"installed":{"client_id":"one.apps","client_secret":"s"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            Client::of_machine("", &machine, Words::En),
+            Err(Failure::Local(Words::En.no_client()))
+        );
+        let named = Client::of_machine(path.to_str().unwrap(), &machine, Words::En).unwrap();
+        assert_eq!(named.id, "one.apps");
+        // Another space, its setting empty, the file itself gone.
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(
+            Client::of_machine(" ", &machine, Words::En).unwrap().id,
+            "one.apps"
+        );
+        assert!(matches!(
+            Client::of_machine(path.to_str().unwrap(), &machine, Words::En),
+            Err(Failure::Local(_))
+        ));
     }
 
     #[test]
