@@ -1,0 +1,503 @@
+//! The YouTube Data API calls the plugin makes, each with its cost.
+
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use crate::api::{Api, Failure, Payload, Request};
+use crate::quota::cost;
+use crate::text;
+
+/// The channel a space is signed in to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Channel {
+    pub id: String,
+    pub title: String,
+    pub handle: Option<String>,
+    /// The playlist every upload of the channel is in.
+    pub uploads: Option<String>,
+    pub videos: u32,
+}
+
+impl Channel {
+    /// The channel as a person reads it.
+    pub fn account(&self) -> String {
+        match &self.handle {
+            Some(handle) => format!("{} ({handle})", self.title),
+            None => self.title.clone(),
+        }
+    }
+}
+
+/// The channel behind the sign-in: one unit, the check every run starts
+/// with, so that a day already spent stops a run before it sends anything.
+pub fn mine(api: &mut Api) -> Result<Option<Channel>, Failure> {
+    let body = api.get(
+        "channels",
+        &[
+            ("part", "snippet,contentDetails,statistics"),
+            ("mine", "true"),
+        ],
+        cost::READ,
+    )?;
+    Ok(body["items"]
+        .as_array()
+        .and_then(|items| items.first())
+        .map(|item| Channel {
+            id: item["id"].as_str().unwrap_or_default().to_owned(),
+            title: item["snippet"]["title"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .to_owned(),
+            handle: item["snippet"]["customUrl"]
+                .as_str()
+                .filter(|handle| !handle.is_empty())
+                .map(str::to_owned),
+            uploads: item["contentDetails"]["relatedPlaylists"]["uploads"]
+                .as_str()
+                .map(str::to_owned),
+            videos: item["statistics"]["videoCount"]
+                .as_str()
+                .and_then(|count| count.parse().ok())
+                .unwrap_or(0),
+        }))
+}
+
+/// A video of the channel, as far as the plugin reads it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Video {
+    pub id: String,
+    pub title: String,
+    pub privacy: Option<String>,
+    pub publish_at: Option<String>,
+    pub published: Option<String>,
+    pub processing: Option<String>,
+}
+
+impl Video {
+    fn read(item: &Value) -> Self {
+        Self {
+            id: item["id"].as_str().unwrap_or_default().to_owned(),
+            title: item["snippet"]["title"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            privacy: item["status"]["privacyStatus"].as_str().map(str::to_owned),
+            publish_at: item["status"]["publishAt"].as_str().map(str::to_owned),
+            published: item["snippet"]["publishedAt"].as_str().map(str::to_owned),
+            processing: item["processingDetails"]["processingStatus"]
+                .as_str()
+                .map(str::to_owned),
+        }
+    }
+
+    pub fn is_public(&self) -> bool {
+        self.privacy.as_deref() == Some("public")
+    }
+
+    /// Whether YouTube is done with it, one way or the other.
+    pub fn processed(&self) -> Option<bool> {
+        match self.processing.as_deref() {
+            Some("succeeded") => Some(true),
+            Some("failed" | "terminated") => Some(false),
+            _ => None,
+        }
+    }
+}
+
+const PAGE: usize = 50;
+
+/// What listing every upload of a channel of `videos` costs: a page of the
+/// uploads playlist and a page of their states per fifty.
+pub fn listing_cost(videos: u32) -> u32 {
+    let pages = (videos as usize).div_ceil(PAGE).max(1) as u32;
+    pages * 2 * cost::READ
+}
+
+/// Every video of the channel with its title and state.
+pub fn uploads(api: &mut Api, playlist: &str) -> Result<Vec<Video>, Failure> {
+    let mut videos: Vec<Video> = Vec::new();
+    let mut token = String::new();
+    loop {
+        let mut query = vec![
+            ("part", "snippet,contentDetails"),
+            ("playlistId", playlist),
+            ("maxResults", "50"),
+        ];
+        if !token.is_empty() {
+            query.push(("pageToken", token.as_str()));
+        }
+        let page = api.get("playlistItems", &query, cost::READ)?;
+        for item in page["items"].as_array().into_iter().flatten() {
+            let id = item["contentDetails"]["videoId"]
+                .as_str()
+                .unwrap_or_default();
+            // Paging may hand a video twice; a deleted one keeps a stub.
+            if id.is_empty() || videos.iter().any(|one| one.id == id) {
+                continue;
+            }
+            videos.push(Video {
+                id: id.to_owned(),
+                title: item["snippet"]["title"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                published: item["contentDetails"]["videoPublishedAt"]
+                    .as_str()
+                    .map(str::to_owned),
+                ..Video::default()
+            });
+        }
+        match page["nextPageToken"].as_str() {
+            Some(next) if !next.is_empty() => token = next.to_owned(),
+            _ => break,
+        }
+    }
+    for chunk in videos.chunks_mut(PAGE) {
+        let ids: Vec<&str> = chunk.iter().map(|one| one.id.as_str()).collect();
+        let joined = ids.join(",");
+        let page = api.get("videos", &[("part", "status"), ("id", &joined)], cost::READ)?;
+        for item in page["items"].as_array().into_iter().flatten() {
+            if let Some(one) = chunk
+                .iter_mut()
+                .find(|one| item["id"].as_str() == Some(&one.id))
+            {
+                one.privacy = item["status"]["privacyStatus"].as_str().map(str::to_owned);
+                one.publish_at = item["status"]["publishAt"].as_str().map(str::to_owned);
+            }
+        }
+    }
+    Ok(videos)
+}
+
+/// The videos of the channel a release's title names.
+pub fn titled<'a>(videos: &'a [Video], title: &str) -> Vec<&'a Video> {
+    let key = text::title_key(title);
+    videos
+        .iter()
+        .filter(|one| text::title_key(&one.title) == key)
+        .collect()
+}
+
+/// One video, when it is still there.
+pub fn video(api: &mut Api, id: &str) -> Result<Option<Video>, Failure> {
+    let page = api.get(
+        "videos",
+        &[("part", "snippet,status,processingDetails"), ("id", id)],
+        cost::READ,
+    )?;
+    Ok(page["items"]
+        .as_array()
+        .and_then(|items| items.first())
+        .map(Video::read))
+}
+
+/// Ask until YouTube is done with a video, `tries` times `every` apart; the
+/// video as it stood last.
+pub fn wait_processed(
+    api: &mut Api,
+    id: &str,
+    tries: u32,
+    every: Duration,
+) -> Result<Option<Video>, Failure> {
+    for attempt in 0..tries {
+        if attempt > 0 {
+            api.pause(every);
+        }
+        let Some(found) = video(api, id)? else {
+            return Ok(None);
+        };
+        if found.processed().is_some() || attempt + 1 == tries {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
+}
+
+/// How much of a file goes in one request of a resumable upload: a
+/// multiple of 256 KiB, as YouTube asks.
+pub const CHUNK: u64 = 8 * 1024 * 1024;
+
+fn media_type(file: &Path) -> &'static str {
+    match file
+        .extension()
+        .map(|one| one.to_string_lossy().to_lowercase())
+        .as_deref()
+    {
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("webm") => "video/webm",
+        Some("mkv") => "video/x-matroska",
+        Some("avi") => "video/x-msvideo",
+        _ => "application/octet-stream",
+    }
+}
+
+/// How far a resumable upload got, from its `Range` answer: the next byte
+/// to send.
+fn next_byte(range: Option<&str>) -> u64 {
+    range
+        .and_then(|range| range.rsplit('-').next())
+        .and_then(|last| last.trim().parse::<u64>().ok())
+        .map_or(0, |last| last + 1)
+}
+
+/// Where a resumable upload stands, as YouTube says it.
+enum Stands {
+    At(u64),
+    Done(Video),
+    Gone,
+}
+
+/// What happened to a resumable upload.
+pub enum Upload {
+    Done(Video),
+    /// The session YouTube held is gone: a new one is needed.
+    Expired,
+}
+
+/// Open a resumable upload of `file` with what `videos.insert` is sent: the
+/// call that costs the upload's units. Its address.
+pub fn open_upload(api: &mut Api, file: &Path, size: u64, body: Value) -> Result<String, Failure> {
+    let url = Api::upload_url(
+        "videos",
+        &[
+            ("uploadType", "resumable"),
+            ("part", "snippet,status,paidProductPlacementDetails"),
+        ],
+    );
+    let request = Request::new("POST", url)
+        .header("X-Upload-Content-Length", size.to_string())
+        .header("X-Upload-Content-Type", media_type(file))
+        .payload(Payload::Json(body));
+    let answer = api.call(request, cost::UPLOAD)?;
+    answer
+        .header("Location")
+        .map(str::to_owned)
+        .ok_or_else(|| Failure::Refused {
+            status: answer.status,
+            reason: "noSession".to_owned(),
+            message: "YouTube opened no upload".to_owned(),
+        })
+}
+
+/// Send `file` to an open upload - from its start when it was opened a
+/// moment ago, else from where YouTube says it holds it - riding out a
+/// dropped connection or a busy server.
+pub fn send_file(
+    api: &mut Api,
+    session: &str,
+    file: &Path,
+    size: u64,
+    fresh: bool,
+    progress: &dyn Fn(f64),
+) -> Result<Upload, Failure> {
+    let kind = media_type(file);
+    let mut reader =
+        std::fs::File::open(file).map_err(|cause| Failure::Local(cause.to_string()))?;
+    let ask = |api: &mut Api| -> Result<Stands, Failure> {
+        let request = Request::new("PUT", session)
+            .header("Content-Range", format!("bytes */{size}"))
+            .payload(Payload::Bytes {
+                data: Vec::new(),
+                kind: kind.to_owned(),
+            });
+        let answer = api.signed(request)?;
+        match answer.status {
+            308 => Ok(Stands::At(next_byte(answer.header("Range")))),
+            200 | 201 => Ok(Stands::Done(Video::read(&answer.json()))),
+            404 | 410 => Ok(Stands::Gone),
+            _ => Err(Failure::of(&answer)),
+        }
+    };
+    let mut at = if fresh {
+        0
+    } else {
+        match ask(api)? {
+            Stands::At(at) => at,
+            Stands::Done(video) => return Ok(Upload::Done(video)),
+            Stands::Gone => return Ok(Upload::Expired),
+        }
+    };
+    let mut failures = 0u32;
+    loop {
+        progress(at as f64 / size.max(1) as f64);
+        let end = (at + CHUNK).min(size);
+        let mut data = vec![0u8; (end - at) as usize];
+        reader
+            .seek(SeekFrom::Start(at))
+            .and_then(|_| reader.read_exact(&mut data))
+            .map_err(|cause| Failure::Local(cause.to_string()))?;
+        let request = Request::new("PUT", session)
+            .header("Content-Range", format!("bytes {at}-{}/{size}", end - 1))
+            .payload(Payload::Bytes {
+                data,
+                kind: kind.to_owned(),
+            });
+        let sent = api.signed(request);
+        let broke = match &sent {
+            Ok(answer) => answer.status >= 500,
+            Err(Failure::Network(_)) => true,
+            Err(_) => false,
+        };
+        if broke {
+            failures += 1;
+            if failures > 6 {
+                return match sent {
+                    Ok(answer) => Err(Failure::of(&answer)),
+                    Err(failure) => Err(failure),
+                };
+            }
+            api.pause(Duration::from_secs(2u64.pow(failures.min(6))));
+            at = match ask(api)? {
+                Stands::At(at) => at,
+                Stands::Done(video) => return Ok(Upload::Done(video)),
+                Stands::Gone => return Ok(Upload::Expired),
+            };
+            continue;
+        }
+        let answer = sent?;
+        match answer.status {
+            200 | 201 => {
+                progress(1.0);
+                return Ok(Upload::Done(Video::read(&answer.json())));
+            }
+            308 => {
+                failures = 0;
+                at = next_byte(answer.header("Range"));
+            }
+            404 | 410 => return Ok(Upload::Expired),
+            _ => {
+                let failure = Failure::of(&answer);
+                if failure == Failure::Quota {
+                    api.ledger.exhausted();
+                }
+                return Err(failure);
+            }
+        }
+    }
+}
+
+/// Put a cover on a video.
+pub fn set_cover(api: &mut Api, id: &str, bytes: Vec<u8>, kind: &str) -> Result<(), Failure> {
+    let url = Api::upload_url(
+        "thumbnails/set",
+        &[("videoId", id), ("uploadType", "media")],
+    );
+    let request = Request::new("POST", url).payload(Payload::Bytes {
+        data: bytes,
+        kind: kind.to_owned(),
+    });
+    api.call(request, cost::WRITE).map(|_| ())
+}
+
+/// The channel's playlists: name and id.
+pub fn playlists(api: &mut Api) -> Result<Vec<(String, String)>, Failure> {
+    let mut found = Vec::new();
+    let mut token = String::new();
+    loop {
+        let mut query = vec![("part", "snippet"), ("mine", "true"), ("maxResults", "50")];
+        if !token.is_empty() {
+            query.push(("pageToken", token.as_str()));
+        }
+        let page = api.get("playlists", &query, cost::READ)?;
+        for item in page["items"].as_array().into_iter().flatten() {
+            if let (Some(title), Some(id)) =
+                (item["snippet"]["title"].as_str(), item["id"].as_str())
+            {
+                found.push((title.to_owned(), id.to_owned()));
+            }
+        }
+        match page["nextPageToken"].as_str() {
+            Some(next) if !next.is_empty() => token = next.to_owned(),
+            _ => return Ok(found),
+        }
+    }
+}
+
+/// Make a public playlist: its id.
+pub fn make_playlist(api: &mut Api, name: &str) -> Result<String, Failure> {
+    let body = serde_json::json!({
+        "snippet": { "title": name },
+        "status": { "privacyStatus": "public" },
+    });
+    let made = api.post(
+        "playlists",
+        &[("part", "snippet,status")],
+        body,
+        cost::WRITE,
+    )?;
+    made["id"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| Failure::Refused {
+            status: 200,
+            reason: "noPlaylist".to_owned(),
+            message: "YouTube made no playlist".to_owned(),
+        })
+}
+
+/// Add a video to a playlist. A playlist made a moment ago may answer its
+/// first item with a conflict: it is asked once more a few seconds on.
+pub fn add_to_playlist(api: &mut Api, playlist: &str, id: &str) -> Result<(), Failure> {
+    let body = serde_json::json!({
+        "snippet": {
+            "playlistId": playlist,
+            "resourceId": { "kind": "youtube#video", "videoId": id },
+        }
+    });
+    match api.post(
+        "playlistItems",
+        &[("part", "snippet")],
+        body.clone(),
+        cost::WRITE,
+    ) {
+        Err(Failure::Refused { status: 409, .. }) => {
+            api.pause(Duration::from_secs(5));
+            api.post("playlistItems", &[("part", "snippet")], body, cost::WRITE)
+                .map(|_| ())
+        }
+        other => other.map(|_| ()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_listing_cost_counts_pages_of_fifty_twice() {
+        assert_eq!(listing_cost(0), 2);
+        assert_eq!(listing_cost(50), 2);
+        assert_eq!(listing_cost(51), 4);
+        assert_eq!(listing_cost(320), 14);
+    }
+
+    #[test]
+    fn an_upload_goes_on_from_the_byte_after_the_range_youtube_holds() {
+        assert_eq!(next_byte(Some("bytes=0-8388607")), 8_388_608);
+        assert_eq!(next_byte(None), 0);
+    }
+
+    #[test]
+    fn a_title_finds_its_video_whatever_its_dashes() {
+        let videos = vec![
+            Video {
+                id: "a".into(),
+                title: "Dawn Chorus – Live".into(),
+                ..Video::default()
+            },
+            Video {
+                id: "b".into(),
+                title: "Other".into(),
+                ..Video::default()
+            },
+        ];
+        let found = titled(&videos, "dawn chorus - live");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, "a");
+    }
+}

@@ -1,0 +1,239 @@
+//! What kilna hands the plugin, and what the plugin hands back.
+//!
+//! kilna's plugin protocol 1: `--manifest` prints what the plugin offers,
+//! `run` reads one invocation from stdin and prints one outcome to stdout.
+//! Since kilna v0.224 a manifest may name a platform it puts releases out
+//! on; kilna then asks it to `publish` a release, and to `sign_in` and
+//! `check` when it offers them, each with `"target": "publish"` and two
+//! folders of the plugin's own: `machine`, for what holds over every space,
+//! and `space`, for the open space alone.
+
+use std::io::Write;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+/// The protocol this plugin speaks.
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// The platform, as kilna names it.
+pub const SERVICE: &str = "YouTube";
+
+/// What `--manifest` prints.
+pub fn manifest() -> Value {
+    json!({
+        "protocol_version": PROTOCOL_VERSION,
+        "name": "YouTube",
+        "version": env!("CARGO_PKG_VERSION"),
+        "description": "Puts releases out on YouTube: the video with its words, its moment, its cover and its playlists. Each space signs in to its own channel.",
+        "descriptions": {
+            "ru": "Выкладывает выпуски на YouTube: видео с текстами, моментом выхода, обложкой и плейлистами. Каждое пространство входит в свой канал."
+        },
+        "publish": { "service": SERVICE, "offers": ["sign_in", "check"] },
+        "commands": [],
+        "settings": [
+            setting("client", "text", json!(""), "OAuth client file",
+                "Путь к файлу OAuth-клиента",
+                "The client_secret.json of your Google Cloud project's desktop OAuth client. One project serves every channel.",
+                "client_secret.json настольного OAuth-клиента вашего проекта Google Cloud. Один проект обслуживает все каналы."),
+            setting("daily_quota", "number", json!(10000), "Units a day",
+                "Единиц в сутки",
+                "The project's YouTube Data API quota a day, shared by every space. An upload takes about 1 600.",
+                "Квота проекта YouTube Data API в сутки, общая для всех пространств. Загрузка берёт около 1 600."),
+            setting("synthetic", "boolean", json!(true), "Declare as made with AI",
+                "Отмечать «создано с ИИ»",
+                "Marks every video as altered or synthetic content. YouTube does not say it back when asked, so the plugin keeps it in the release.",
+                "Отмечает каждое видео как изменённый или синтетический контент. YouTube не возвращает отметку при чтении, поэтому плагин хранит её в выпуске."),
+            setting("make_playlists", "boolean", json!(false), "Make missing playlists",
+                "Создавать недостающие плейлисты",
+                "A playlist the release names and the channel does not have is made, public. Off, it is named in the answer and left out.",
+                "Плейлист, который назван в выпуске и которого нет на канале, создаётся публичным. Выключено - называется в ответе и пропускается."),
+            setting("category", "text", json!("10"), "Category",
+                "Категория",
+                "YouTube's category id for every upload: 10 is Music.",
+                "Номер категории YouTube для каждой загрузки: 10 - «Музыка»."),
+            setting("title_field", "text", json!("title"), "Title field",
+                "Поле заголовка", "The key of the release field the title is read from.",
+                "Ключ поля выпуска, из которого берётся заголовок."),
+            setting("description_field", "text", json!("description"), "Description field",
+                "Поле описания", "The key of the release field the description is read from.",
+                "Ключ поля выпуска, из которого берётся описание."),
+            setting("tags_field", "text", json!("tags"), "Tags field",
+                "Поле тегов", "The key of the release field the tags are read from, comma-separated.",
+                "Ключ поля выпуска с тегами через запятую."),
+            setting("playlists_field", "text", json!("playlists"), "Playlists field",
+                "Поле плейлистов", "The key of the release field, or of its meta, that names its playlists, comma-separated.",
+                "Ключ поля выпуска или его меты, где через запятую названы плейлисты."),
+        ],
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn setting(
+    key: &str,
+    kind: &str,
+    default: Value,
+    label: &str,
+    label_ru: &str,
+    description: &str,
+    description_ru: &str,
+) -> Value {
+    json!({
+        "key": key,
+        "type": kind,
+        "default": default,
+        "label": label,
+        "labels": { "ru": label_ru },
+        "description": description,
+        "descriptions": { "ru": description_ru },
+    })
+}
+
+/// The plugin's own folders on this machine, as kilna hands them.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Folders {
+    /// What holds over every space: the day's quota.
+    pub machine: PathBuf,
+    /// What holds for the open space alone: its sign-in.
+    pub space: PathBuf,
+}
+
+/// One call, as kilna hands it.
+#[derive(Debug, Deserialize)]
+pub struct Invocation {
+    pub command: String,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub subject: Value,
+    #[serde(default)]
+    pub settings: Map<String, Value>,
+    #[serde(default)]
+    pub folders: Option<Folders>,
+    /// The base of the window's language tag: `en`, `ru`.
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+/// Where a release went out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Released {
+    pub url: String,
+    /// The day it is out on its own calendar; none for a video kept private
+    /// with no moment to go public.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out_on: Option<String>,
+}
+
+/// What a run spent of the day's allowance: `used` is this run's, which
+/// kilna adds to the month it counts, and `left` what the project's day
+/// still holds over every space. No `limit`: kilna holds a month against
+/// it, and YouTube's is a day's.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Quota {
+    pub used: f64,
+    pub left: f64,
+    pub unit: String,
+}
+
+/// What the plugin answers.
+#[derive(Debug, Default, Serialize)]
+pub struct Outcome {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub released: Option<Released>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub meta: Map<String, Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quota: Option<Quota>,
+}
+
+impl Outcome {
+    pub fn failed(message: String) -> Self {
+        Self {
+            error: Some(message),
+            ..Self::default()
+        }
+    }
+}
+
+/// Say how far along a run is, on stderr, as kilna reads it: a share from
+/// 0 to 1 when there is one, and a line.
+pub fn progress(share: Option<f64>, message: &str) {
+    let line = json!({ "progress": share, "message": message });
+    let mut err = std::io::stderr().lock();
+    let _ = writeln!(err, "{line}");
+    let _ = err.flush();
+}
+
+/// A setting as text, or its default.
+pub fn text_setting(settings: &Map<String, Value>, key: &str, default: &str) -> String {
+    match settings.get(key) {
+        Some(Value::String(text)) if !text.trim().is_empty() => text.trim().to_owned(),
+        _ => default.to_owned(),
+    }
+}
+
+/// A setting as a yes or no, or its default.
+pub fn flag_setting(settings: &Map<String, Value>, key: &str, default: bool) -> bool {
+    settings
+        .get(key)
+        .and_then(Value::as_bool)
+        .unwrap_or(default)
+}
+
+/// A setting as a number, or its default.
+pub fn number_setting(settings: &Map<String, Value>, key: &str, default: f64) -> f64 {
+    settings
+        .get(key)
+        .and_then(Value::as_f64)
+        .filter(|value| *value > 0.0)
+        .unwrap_or(default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_manifest_names_the_platform_and_what_it_offers() {
+        let manifest = manifest();
+        assert_eq!(manifest["publish"]["service"], "YouTube");
+        assert_eq!(manifest["publish"]["offers"], json!(["sign_in", "check"]));
+        assert_eq!(manifest["commands"], json!([]));
+        let keys: Vec<&str> = manifest["settings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["key"].as_str().unwrap())
+            .collect();
+        assert!(keys.contains(&"client") && keys.contains(&"daily_quota"));
+    }
+
+    #[test]
+    fn settings_fall_back_to_their_defaults() {
+        let mut settings = Map::new();
+        settings.insert("title_field".into(), json!("  "));
+        settings.insert("synthetic".into(), json!(false));
+        assert_eq!(text_setting(&settings, "title_field", "title"), "title");
+        assert!(!flag_setting(&settings, "synthetic", true));
+        assert!(flag_setting(&settings, "make_playlists", true));
+        assert_eq!(number_setting(&settings, "daily_quota", 10000.0), 10000.0);
+    }
+
+    #[test]
+    fn a_call_reads_its_folders() {
+        let call: Invocation = serde_json::from_value(json!({
+            "command": "check", "target": "publish", "subject": {},
+            "folders": { "machine": "C:/m", "space": "C:/m/spaces/a" }
+        }))
+        .unwrap();
+        assert_eq!(call.folders.unwrap().space, PathBuf::from("C:/m/spaces/a"));
+    }
+}

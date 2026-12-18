@@ -1,0 +1,88 @@
+<p align="center">
+  <a href="https://github.com/lacodda/kilna-plugin-youtube/actions"><img src="https://img.shields.io/github/actions/workflow/status/lacodda/kilna-plugin-youtube/ci.yml?style=flat-square" alt="CI"></a>
+  <a href="https://github.com/lacodda/kilna-plugin-youtube/releases"><img src="https://img.shields.io/github/v/release/lacodda/kilna-plugin-youtube?style=flat-square" alt="Release"></a>
+  <a href="https://github.com/lacodda/kilna-plugin-youtube/blob/main/LICENSE"><img src="https://img.shields.io/github/license/lacodda/kilna-plugin-youtube?style=flat-square" alt="License"></a>
+</p>
+
+> Puts [kilna](https://github.com/lacodda/kilna) releases out on YouTube: the video with its title, description and tags, booked for its moment, with its cover and its playlists - and the link handed back to kilna.
+
+kilna plans what goes out where and when. A door of its profile - a channel's videos, its shorts - can name the plugin a release goes out through; this plugin is kilna's way to YouTube. On a release that is ready, **Put out on YouTube…** sends the video through your own Google Cloud project, and kilna records the link it gets back as one edit, with one undo.
+
+[Русская версия](docs/ru/README.md)
+
+## Install
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/lacodda/kilna-plugin-youtube/main/tools/install.ps1 | iex
+```
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lacodda/kilna-plugin-youtube/main/tools/install.sh | sh
+```
+
+The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.224 or later. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
+
+## Your Google Cloud project
+
+YouTube lets a program upload only through an OAuth client of a Google Cloud project, and counts what it does against that project's quota. The plugin brings no project of its own: you make one, once, and every channel you have signs in through it.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable **YouTube Data API v3** for it.
+2. Under **Google Auth Platform**, set up the consent screen: external, your own address as the support and developer contact, and under **Audience** add the Google accounts of your channels as test users.
+3. Under **Clients**, create a client of the type **Desktop app**, and download its JSON - `client_secret_….json`.
+4. In kilna, **Settings → Plugins → YouTube**: set **OAuth client file** to that file.
+
+While the consent screen is in testing, Google ends a sign-in after seven days. Publishing the app (**Audience → Publish app**) keeps a sign-in until you withdraw it; for your own channels Google does not need to verify it, and shows a warning on the consent page you can pass.
+
+## Using it
+
+1. **Sign in.** In **Settings → Plugins → YouTube**, **Sign in to YouTube…** opens your browser on Google's account chooser. Choose the channel's account - or its brand account - and allow. Each kilna space signs in on its own, so every space can be a channel of its own; **Check** says which channel a space is signed in to, for one unit of quota.
+2. **Name the door.** In **Settings → Profile**, under the door a channel's videos go out at, set **Goes out through** to YouTube.
+3. **Put it out.** On a release at that door, **Put out on YouTube…** shows what goes - the file, the moment, the cover - and sends it when you say so.
+
+What happens then:
+
+- **First, one unit:** the channel the space is signed in to. A day whose quota is spent stops here, before anything is sent; so does a day that could not pay for the whole run.
+- **Then the channel is looked through for the release's title.** A video already there - put up by hand, say - is linked to the release, and nothing is sent. Two videos under the same title are left for you to link by hand.
+- **The video is sent** with the release's title, description and tags, in YouTube's Music category, declared made for no children, with no paid promotion and - unless a setting says otherwise - as altered or synthetic content. A moment ahead of now is booked: the video stays private until then. A moment already gone goes public at once.
+- **The cover is put on.** A short's cover only once YouTube has processed the short: set any sooner, Shorts show a frame of the video instead. When YouTube takes longer than five minutes, the cover waits; putting the release out again later puts on only the cover.
+- **The video is added to the playlists the release names,** matched by what a viewer reads: `Deep Work` finds `🖤 Deep Work`. Missing ones are made when the setting says so, and named otherwise.
+- **kilna records the link.** A video that went public is out on its day; one booked for later keeps its link, and kilna marks it out when its moment comes. What the plugin did - the video, the cover it wears, the playlists, the declarations YouTube never says back - is kept on the release, so the next run knows.
+
+An upload cut short - kilna closed, Stop pressed, the connection lost - is taken up where it broke off on the next run, and a video sent whose link did not reach kilna is linked, never sent twice.
+
+## Quota
+
+A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
+
+## Settings
+
+In kilna: **Settings → Plugins → YouTube**.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `client` | empty | The OAuth client file of your Google Cloud project. |
+| `daily_quota` | `10000` | The project's units a day, when Google raised them. |
+| `synthetic` | on | Declare every video as altered or synthetic content. |
+| `make_playlists` | off | Make a playlist the release names and the channel does not have, public. |
+| `category` | `10` | YouTube's category for every upload; 10 is Music. |
+| `title_field`, `description_field`, `tags_field`, `playlists_field` | `title`, `description`, `tags`, `playlists` | The release fields - or keys of its meta - the words are read from. |
+
+## Where it keeps what
+
+kilna hands the plugin two folders of its own on this machine, outside the space, which is copied and moved: `plugin-data/kilna-plugin-youtube/` for the day's quota, and `…/spaces/<space>/` for a space's sign-in (`token.json`) and the uploads it has under way (`uploads.json`). Signing a space out is deleting its `token.json`.
+
+## Status
+
+The plugin is built and tested on Windows, macOS and Linux against a scripted YouTube: a booked upload with its cover and playlists, a video already on the channel, twins, a spent day and a day that cannot pay, a short's cover waiting, a second run sending only what is left, an upload taken up after a break, and a dropped connection. It has not yet been run against a real channel.
+
+## The protocol
+
+A kilna plugin is an executable run once per call: `--manifest` prints what it offers, `run` reads one invocation on stdin and prints one outcome on stdout. A publishing plugin names its platform in the manifest - `"publish": { "service": "YouTube", "offers": ["sign_in", "check"] }` - and kilna asks it `publish`, `sign_in` and `check` with `"target": "publish"`, handing it the release as kilna's outgoing step and two folders of its own. See [Writing a plugin](https://lacodda.github.io/kilna/guides/writing-a-plugin/).
+
+## License
+
+MIT
