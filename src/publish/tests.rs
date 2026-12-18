@@ -407,7 +407,7 @@ fn a_space_never_signed_in_is_told_so() {
     let checked = bench.run(&bench.call("check", json!({})), &mut script);
     assert_eq!(checked.error, None);
     assert!(checked.account.is_none());
-    assert!(checked.message.unwrap().contains("not signed in"));
+    assert_eq!(checked.message, None, "kilna says it in its own words");
     let published = bench.run(
         &bench.call("publish", bench.subject(false, json!({}))),
         &mut script,
@@ -482,4 +482,28 @@ fn a_release_with_no_day_goes_public_now_and_is_out_today() {
         outcome.released.unwrap().out_on.as_deref(),
         Some("2026-12-17")
     );
+}
+
+#[test]
+fn a_sign_in_google_no_longer_honours_is_said_as_lapsed() {
+    let bench = Bench::new();
+    let mut token = Token::example();
+    token.access = None;
+    token.save(&bench.space()).unwrap();
+    let mut script = Script::default();
+    script.on(
+        "POST",
+        "oauth2.googleapis.com/token",
+        answer(400, json!({"error": "invalid_grant"})),
+    );
+    let checked = bench.run(&bench.call("check", json!({})), &mut script);
+    assert_eq!(checked.error, None);
+    assert!(checked.account.is_none());
+    assert!(
+        checked
+            .message
+            .unwrap()
+            .contains("withdrawn or has run out")
+    );
+    assert_eq!(bench.ledger().left(), 10_000);
 }

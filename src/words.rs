@@ -59,6 +59,13 @@ impl Words {
         )
     }
 
+    pub fn sign_in_lapsed(self) -> String {
+        self.say(
+            "The sign-in this space had was withdrawn or has run out: sign in again.",
+            "Вход этого пространства отозван или истёк: войдите снова.",
+        )
+    }
+
     pub fn opening_browser(self) -> String {
         self.say(
             "Choose the channel's account in the browser…",

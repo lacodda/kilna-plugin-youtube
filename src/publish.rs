@@ -112,12 +112,10 @@ fn check(
     words: Words,
 ) -> Result<Outcome, Failure> {
     let client = client_of(call, folders, words)?;
-    let signed_out = || Outcome {
-        message: Some(words.signed_out()),
-        ..Outcome::default()
-    };
+    // No account is how kilna hears "not signed in", and says it in its own
+    // words; the plugin adds only what kilna cannot know.
     let Some(token) = Token::load(&folders.space).filter(|token| token.client == client.id) else {
-        return Ok(signed_out());
+        return Ok(Outcome::default());
     };
     let mut session = Session::new(client, token, Some(folders.space.clone()));
     let found = {
@@ -127,7 +125,12 @@ fn check(
     let channel = match found {
         Ok(Some(channel)) => channel,
         Ok(None) => return Err(Failure::Local(words.no_channel())),
-        Err(Failure::SignedOut) => return Ok(signed_out()),
+        Err(Failure::SignedOut) => {
+            return Ok(Outcome {
+                message: Some(words.sign_in_lapsed()),
+                ..Outcome::default()
+            });
+        }
         Err(other) => return Err(other),
     };
     let message = match session.token.channel.clone() {
