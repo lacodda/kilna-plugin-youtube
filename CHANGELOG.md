@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.6.0] - 2026-12-20
+
+### Features
+- Say who can still see a video, and open or close it
+
 ## [0.5.0] - 2026-12-18
 
 ### Features
