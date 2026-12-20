@@ -1,6 +1,6 @@
 [package]
 name = "kilna-plugin-youtube"
-version = "0.6.0"
+version = "0.7.0"
 description = "Puts kilna releases out on YouTube: uploaded with their words, moment, cover and playlists, and the link handed back to kilna."
 authors = ["Kirill Lakhtachev <lahtachev@gmail.com>"]
 license = "MIT"
