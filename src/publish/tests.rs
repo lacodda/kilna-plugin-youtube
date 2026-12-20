@@ -171,6 +171,75 @@ fn a_release_goes_up_booked_for_its_moment_with_its_cover_and_playlists() {
     );
 }
 
+/// kilna since v0.253 hands the playlists as it keeps them: by their pages,
+/// whatever they are called there, and hears back which ones took the video.
+#[test]
+fn a_release_goes_in_the_playlists_kilna_hands_over_by_their_pages() {
+    let bench = Bench::new();
+    let mut subject = bench.subject(false, json!({ "playlists": "not read" }));
+    subject["cover"] = json!(null);
+    subject["playlists"] = json!([
+        { "id": "pl-1", "title": "Roads at night", "first": true,
+          "url": "https://www.youtube.com/playlist?list=PLnight" },
+        { "id": "pl-2", "title": "Rain, Wind & Snow", "description": "Wet." },
+    ]);
+    let mut call = bench.call("publish", subject);
+    call.settings.insert("make_playlists".into(), json!(true));
+    let mut script = Script::default();
+    script
+        .on("GET", "/channels", channel(0))
+        .on("GET", "/playlistItems", answer(200, json!({"items": []})))
+        .on(
+            "POST",
+            "/upload/youtube/v3/videos",
+            with_header(
+                answer(200, json!({})),
+                "Location",
+                "https://upload.example/session-1",
+            ),
+        )
+        .on("PUT", "upload.example/session-1", booked("abcdefghijk"))
+        .on(
+            "GET",
+            "/playlists",
+            answer(
+                200,
+                json!({"items": [{ "id": "PLnight", "snippet": { "title": "Night Roads" },
+                                   "contentDetails": { "itemCount": 4 } }]}),
+            ),
+        )
+        .on("POST", "/playlistItems", answer(200, json!({ "id": "1" })))
+        .on("POST", "/playlists", answer(200, json!({ "id": "PLrain" })))
+        .on("POST", "/playlistItems", answer(200, json!({ "id": "2" })));
+
+    let outcome = bench.run(&call, &mut script);
+
+    assert_eq!(outcome.error, None);
+    let joined: Vec<(&str, &str)> = outcome
+        .playlists
+        .iter()
+        .map(|one| (one.playlist.as_deref().unwrap(), one.url.as_str()))
+        .collect();
+    assert_eq!(
+        joined,
+        [
+            ("pl-1", "https://www.youtube.com/playlist?list=PLnight"),
+            ("pl-2", "https://www.youtube.com/playlist?list=PLrain"),
+        ]
+    );
+    let put = script
+        .sent
+        .iter()
+        .filter(|one| one.method == "POST" && one.url.contains("/playlistItems"));
+    let places: Vec<serde_json::Value> = put
+        .map(|one| match &one.payload {
+            crate::api::Payload::Json(body) => body["snippet"]["position"].clone(),
+            _ => panic!("json"),
+        })
+        .collect();
+    assert_eq!(places, [json!(0), json!(null)], "the newest first in one");
+}
+
 #[test]
 fn a_video_already_on_the_channel_under_its_title_is_linked_not_sent() {
     let bench = Bench::new();

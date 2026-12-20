@@ -637,22 +637,113 @@ pub fn set_cover(api: &mut Api, id: &str, bytes: Vec<u8>, kind: &str) -> Result<
     api.call(request, cost::WRITE).map(|_| ())
 }
 
-/// The channel's playlists: name and id.
-pub fn playlists(api: &mut Api) -> Result<Vec<(String, String)>, Failure> {
-    let mut found = Vec::new();
+/// A playlist of the channel.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Listed {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    /// `public`, `unlisted` or `private`.
+    pub privacy: Option<String>,
+    /// The language its words are in, when the owner said one.
+    pub language: Option<String>,
+    /// How many videos are in it.
+    pub count: u32,
+}
+
+/// The channel's playlists. The ones YouTube makes for every channel -
+/// uploads, likes - are not among them.
+pub fn playlists(api: &mut Api) -> Result<Vec<Listed>, Failure> {
+    let mut found: Vec<Listed> = Vec::new();
     let mut token = String::new();
     loop {
-        let mut query = vec![("part", "snippet"), ("mine", "true"), ("maxResults", "50")];
+        let mut query = vec![
+            ("part", "snippet,status,contentDetails"),
+            ("mine", "true"),
+            ("maxResults", "50"),
+        ];
         if !token.is_empty() {
             query.push(("pageToken", token.as_str()));
         }
         let page = api.get("playlists", &query, cost::READ)?;
         for item in page["items"].as_array().into_iter().flatten() {
-            if let (Some(title), Some(id)) =
-                (item["snippet"]["title"].as_str(), item["id"].as_str())
-            {
-                found.push((title.to_owned(), id.to_owned()));
+            let snippet = &item["snippet"];
+            let (Some(title), Some(id)) = (snippet["title"].as_str(), item["id"].as_str()) else {
+                continue;
+            };
+            if found.iter().any(|one| one.id == id) {
+                continue;
             }
+            found.push(Listed {
+                id: id.to_owned(),
+                title: title.to_owned(),
+                description: snippet["description"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                privacy: item["status"]["privacyStatus"].as_str().map(str::to_owned),
+                language: snippet["defaultLanguage"].as_str().map(str::to_owned),
+                count: item["contentDetails"]["itemCount"]
+                    .as_u64()
+                    .and_then(|count| u32::try_from(count).ok())
+                    .unwrap_or_default(),
+            });
+        }
+        match page["nextPageToken"].as_str() {
+            Some(next) if !next.is_empty() => token = next.to_owned(),
+            _ => return Ok(found),
+        }
+    }
+}
+
+/// Something in a playlist: its place is its place in the list.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Entry {
+    /// YouTube's id of its being there, which taking it out names.
+    pub entry: String,
+    pub video: String,
+    pub title: String,
+}
+
+/// What reading a playlist costs: a unit a page of fifty, none for one with
+/// nothing in it.
+pub fn entries_cost(playlist: &Listed) -> u32 {
+    (playlist.count as usize).div_ceil(PAGE) as u32 * cost::READ
+}
+
+/// What is in a playlist, in its order.
+pub fn entries(api: &mut Api, playlist: &str) -> Result<Vec<Entry>, Failure> {
+    let mut found: Vec<Entry> = Vec::new();
+    let mut token = String::new();
+    loop {
+        let mut query = vec![
+            ("part", "snippet,contentDetails"),
+            ("playlistId", playlist),
+            ("maxResults", "50"),
+        ];
+        if !token.is_empty() {
+            query.push(("pageToken", token.as_str()));
+        }
+        let page = api.get("playlistItems", &query, cost::READ)?;
+        for item in page["items"].as_array().into_iter().flatten() {
+            let (Some(entry), Some(video)) = (
+                item["id"].as_str(),
+                item["contentDetails"]["videoId"].as_str(),
+            ) else {
+                continue;
+            };
+            // Paging may hand one twice.
+            if found.iter().any(|one| one.entry == entry) {
+                continue;
+            }
+            found.push(Entry {
+                entry: entry.to_owned(),
+                video: video.to_owned(),
+                title: item["snippet"]["title"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            });
         }
         match page["nextPageToken"].as_str() {
             Some(next) if !next.is_empty() => token = next.to_owned(),
@@ -662,9 +753,9 @@ pub fn playlists(api: &mut Api) -> Result<Vec<(String, String)>, Failure> {
 }
 
 /// Make a public playlist: its id.
-pub fn make_playlist(api: &mut Api, name: &str) -> Result<String, Failure> {
+pub fn make_playlist(api: &mut Api, name: &str, description: &str) -> Result<String, Failure> {
     let body = serde_json::json!({
-        "snippet": { "title": name },
+        "snippet": { "title": name, "description": description },
         "status": { "privacyStatus": "public" },
     });
     let made = api.post(
@@ -683,27 +774,83 @@ pub fn make_playlist(api: &mut Api, name: &str) -> Result<String, Failure> {
         })
 }
 
-/// Add a video to a playlist. A playlist made a moment ago may answer its
-/// first item with a conflict: it is asked once more a few seconds on.
-pub fn add_to_playlist(api: &mut Api, playlist: &str, id: &str) -> Result<(), Failure> {
-    let body = serde_json::json!({
-        "snippet": {
-            "playlistId": playlist,
-            "resourceId": { "kind": "youtube#video", "videoId": id },
-        }
+/// Write a playlist's name and the text under it. The language its words are
+/// in goes back with them: YouTube drops what an update of the part leaves
+/// out.
+pub fn change_playlist(api: &mut Api, playlist: &Listed) -> Result<(), Failure> {
+    let mut snippet = serde_json::json!({
+        "title": playlist.title,
+        "description": playlist.description,
     });
-    match api.post(
-        "playlistItems",
-        &[("part", "snippet")],
-        body.clone(),
-        cost::WRITE,
-    ) {
+    if let Some(language) = &playlist.language {
+        snippet["defaultLanguage"] = language.as_str().into();
+    }
+    let body = serde_json::json!({ "id": playlist.id, "snippet": snippet });
+    api.put("playlists", &[("part", "snippet")], body, cost::WRITE)
+        .map(|_| ())
+}
+
+/// Put a video in a playlist, at a place or at its end: the id of its being
+/// there. A playlist made a moment ago may answer its first video with a
+/// conflict: it is asked once more a few seconds on.
+pub fn put_in(
+    api: &mut Api,
+    playlist: &str,
+    video: &str,
+    at: Option<usize>,
+) -> Result<String, Failure> {
+    let mut snippet = serde_json::json!({
+        "playlistId": playlist,
+        "resourceId": { "kind": "youtube#video", "videoId": video },
+    });
+    if let Some(at) = at {
+        snippet["position"] = at.into();
+    }
+    let body = serde_json::json!({ "snippet": snippet });
+    let send = |api: &mut Api| {
+        api.post(
+            "playlistItems",
+            &[("part", "snippet")],
+            body.clone(),
+            cost::WRITE,
+        )
+    };
+    let put = match send(api) {
         Err(Failure::Refused { status: 409, .. }) => {
             api.pause(Duration::from_secs(5));
-            api.post("playlistItems", &[("part", "snippet")], body, cost::WRITE)
-                .map(|_| ())
+            send(api)
         }
-        other => other.map(|_| ()),
+        other => other,
+    }?;
+    Ok(put["id"].as_str().unwrap_or_default().to_owned())
+}
+
+/// Give something in a playlist another place.
+pub fn shift(
+    api: &mut Api,
+    playlist: &str,
+    entry: &str,
+    video: &str,
+    at: usize,
+) -> Result<(), Failure> {
+    let body = serde_json::json!({
+        "id": entry,
+        "snippet": {
+            "playlistId": playlist,
+            "resourceId": { "kind": "youtube#video", "videoId": video },
+            "position": at,
+        },
+    });
+    api.put("playlistItems", &[("part", "snippet")], body, cost::WRITE)
+        .map(|_| ())
+}
+
+/// Take something out of a playlist: the video stays on the channel. One
+/// that is out already is out.
+pub fn take_out(api: &mut Api, entry: &str) -> Result<(), Failure> {
+    match api.delete("playlistItems", &[("id", entry)], cost::WRITE) {
+        Err(Failure::Refused { status: 404, .. }) => Ok(()),
+        other => other,
     }
 }
 

@@ -299,6 +299,56 @@ impl Words {
         )
     }
 
+    pub fn reading_playlist(self, name: &str) -> String {
+        self.say(&format!("Reading “{name}”"), &format!("Читаю «{name}»"))
+    }
+
+    pub fn setting_playlist(self, name: &str) -> String {
+        self.say(
+            &format!("Bringing “{name}” up to date"),
+            &format!("Привожу «{name}» в порядок"),
+        )
+    }
+
+    /// What `playlists` read, in a line.
+    pub fn playlists_read(self, playlists: usize, videos: usize) -> String {
+        self.say(
+            &format!("Playlists read on the channel: {playlists}, with {videos} videos in them."),
+            &format!("Прочитано плейлистов на канале: {playlists}, роликов в них: {videos}."),
+        )
+    }
+
+    /// What `set_playlists` did, in a line.
+    pub fn playlists_set(self, playlists: usize, changes: usize) -> String {
+        self.say(
+            &format!("Playlists brought up to date: {playlists}, changes made: {changes}."),
+            &format!("Плейлистов приведено в порядок: {playlists}, правок сделано: {changes}."),
+        )
+    }
+
+    /// The page kilna keeps leads to no playlist of the channel.
+    pub fn playlist_gone(self) -> String {
+        self.say(
+            "the channel has no such playlist any more: clear its page in kilna to make it anew",
+            "на канале больше нет такого плейлиста: сотрите его адрес в kilna, чтобы создать заново",
+        )
+    }
+
+    /// YouTube keeps the playlist in an order of its own.
+    pub fn playlist_sorts_itself(self) -> String {
+        self.say(
+            "YouTube sorts this playlist by itself, so nothing in it was moved: choose Manual for its order in YouTube Studio",
+            "YouTube сортирует этот плейлист сам, поэтому порядок не изменён: выберите для него ручной порядок в YouTube Studio",
+        )
+    }
+
+    pub fn not_put_in(self, playlist: &str, why: &str) -> String {
+        self.say(
+            &format!("not put in “{playlist}”: {why}"),
+            &format!("не добавлен в «{playlist}»: {why}"),
+        )
+    }
+
     /// A private video booked to go public, by this machine's clock.
     pub fn goes_public(self, at: jiff::Timestamp) -> String {
         let at = at.to_zoned(jiff::tz::TimeZone::system());

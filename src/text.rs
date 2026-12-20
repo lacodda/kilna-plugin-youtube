@@ -124,6 +124,17 @@ pub fn is_short(door_links: &[String]) -> bool {
         .any(|link| link.contains("youtube.com/shorts/"))
 }
 
+/// The playlist a YouTube link names, by its `list=`.
+pub fn playlist_of_link(url: &str) -> Option<String> {
+    if !url.contains("youtube.com/") && !url.contains("youtu.be/") {
+        return None;
+    }
+    url.split(['?', '&', '#'])
+        .find_map(|part| part.strip_prefix("list="))
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+}
+
 /// The video a YouTube link names: `watch?v=`, `youtu.be/`, `shorts/`,
 /// `live/` or `embed/`.
 pub fn video_of_link(url: &str) -> Option<String> {
@@ -157,6 +168,24 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_playlist_is_read_off_its_page_and_off_a_video_opened_in_it() {
+        for url in [
+            "https://www.youtube.com/playlist?list=PLabc",
+            "https://youtube.com/playlist?list=PLabc&si=share",
+            "https://www.youtube.com/watch?v=abcdefghijk&list=PLabc&index=2",
+        ] {
+            assert_eq!(playlist_of_link(url).as_deref(), Some("PLabc"), "{url}");
+        }
+        for url in [
+            "https://www.youtube.com/@channel",
+            "https://www.youtube.com/playlist?list=",
+            "https://example.com/?list=PLabc",
+        ] {
+            assert_eq!(playlist_of_link(url), None, "{url}");
+        }
+    }
 
     #[test]
     fn a_link_names_its_video_in_every_form_youtube_gives() {

@@ -16,7 +16,12 @@
 //! comment is not up as written, and puts up the ones the person chose.
 //! Since kilna v0.249 it may offer `availability`, which reads who can still
 //! see the releases there, and `set_availability`, which opens or closes one.
+//! Since kilna v0.253 it may offer `playlists`, which reads the channel's
+//! playlists with what is in them, and `set_playlists`, which brings one to
+//! stand as kilna keeps it; a release put out is then handed the playlists it
+//! goes in as kilna keeps them, each with its page.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -39,7 +44,7 @@ pub fn manifest() -> Value {
         "descriptions": {
             "ru": "Выкладывает выпуски на YouTube: видео с текстами, моментом выхода, обложкой и плейлистами. Каждое пространство входит в свой канал."
         },
-        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers", "comments", "reply", "pins", "availability", "set_availability"] },
+        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers", "comments", "reply", "pins", "availability", "set_availability", "playlists", "set_playlists"] },
         "commands": [],
         "settings": [
             setting("client", "text", json!(""), "OAuth client file",
@@ -76,8 +81,8 @@ pub fn manifest() -> Value {
                 "Поле тегов", "The key of the release field the tags are read from, comma-separated.",
                 "Ключ поля выпуска с тегами через запятую."),
             setting("playlists_field", "text", json!("playlists"), "Playlists field",
-                "Поле плейлистов", "The key of the release field, or of its meta, that names its playlists, comma-separated.",
-                "Ключ поля выпуска или его меты, где через запятую названы плейлисты."),
+                "Поле плейлистов", "The key of the release field, or of its meta, that names its playlists, comma-separated. Read only from a kilna before v0.253: a newer one hands its playlists over itself.",
+                "Ключ поля выпуска или его меты, где через запятую названы плейлисты. Нужен только kilna до v0.253: новая передаёт свои плейлисты сама."),
             setting("pinned_field", "text", json!("pinned"), "Pinned comment field",
                 "Поле закрепа", "The key of the release field, or of its meta, that holds the comment the channel pins under the video.",
                 "Ключ поля выпуска или его меты с комментарием, который канал закрепляет под видео."),
@@ -212,6 +217,13 @@ pub struct Outcome {
     pub pins: Vec<Pin>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub availability: Vec<Standing>,
+    /// The channel's playlists, as `playlists` read them or `set_playlists`
+    /// left them; the ones a release was put in, as `publish` says them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub playlists: Vec<ChannelPlaylist>,
+    /// What each change of a playlist costs, in the quota's unit.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub prices: BTreeMap<&'static str, f64>,
 }
 
 impl Outcome {
@@ -287,6 +299,35 @@ pub struct Standing {
     pub reason: Option<String>,
 }
 
+/// A playlist of the channel, as it stands there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChannelPlaylist {
+    /// YouTube's id of it.
+    pub id: String,
+    /// Its page.
+    pub url: String,
+    pub title: String,
+    pub description: String,
+    /// `open`, `unlisted` or `private`.
+    pub state: &'static str,
+    /// The one of kilna's it is, when kilna keeps its page or asked for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub playlist: Option<String>,
+    /// What is in it, in its order; none when it was not read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<ChannelItem>>,
+}
+
+/// A video in a playlist of the channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChannelItem {
+    pub url: String,
+    pub title: String,
+    /// The release of kilna's it is; none for a video kilna does not know.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+}
+
 /// An answer `reply` put up on YouTube.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Posted {
@@ -300,7 +341,7 @@ pub struct Posted {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reading {
     pub release: String,
-    pub values: std::collections::BTreeMap<String, f64>,
+    pub values: BTreeMap<String, f64>,
 }
 
 /// Say how far along a run is, on stderr, as kilna reads it: a share from
@@ -356,7 +397,9 @@ mod tests {
                 "reply",
                 "pins",
                 "availability",
-                "set_availability"
+                "set_availability",
+                "playlists",
+                "set_playlists"
             ])
         );
         assert_eq!(manifest["commands"], json!([]));

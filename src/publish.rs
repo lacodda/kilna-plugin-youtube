@@ -10,14 +10,16 @@ use crate::api::{Api, Failure, Transport};
 use crate::auth::{self, Client, Session, Token};
 use crate::cover;
 use crate::journal::Journal;
+use crate::playlists;
 use crate::protocol::{
-    Folders, Invocation, Outcome, Quota, Released, flag_setting, number_setting, text_setting,
+    ChannelPlaylist, Folders, Invocation, Outcome, Quota, Released, flag_setting, number_setting,
+    text_setting,
 };
 use crate::quota::{self, Ledger, cost};
-use crate::release::{CoverMark, Kept, Step};
+use crate::release::{CoverMark, Kept, Place, Step};
 use crate::text;
 use crate::words::Words;
-use crate::youtube::{self, Channel, Upload, Video};
+use crate::youtube::{self, Channel, Listed, Upload, Video};
 
 /// What a run needs of the world; a test hands its own.
 /// How the counts of videos are read from their pages: the program, the
@@ -70,6 +72,8 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
             | "pins"
             | "availability"
             | "set_availability"
+            | "playlists"
+            | "set_playlists"
     ) {
         return Outcome::failed(words.unknown(&call.command));
     }
@@ -88,6 +92,8 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
         "pins" => crate::pins::pins(call, folders, &mut ledger, world, words),
         "availability" => crate::standing::availability(call, folders, &mut ledger, world, words),
         "set_availability" => crate::standing::set(call, folders, &mut ledger, world, words),
+        "playlists" => playlists::read(call, folders, &mut ledger, world, words),
+        "set_playlists" => playlists::set(call, folders, &mut ledger, world, words),
         _ => check(call, folders, &mut ledger, world, words),
     };
     let mut outcome = done.unwrap_or_else(|failure| stopped(&failure, world.now, words));
@@ -455,11 +461,12 @@ fn finish(
         }
         Came::Again => {}
     }
+    let mut joined = Vec::new();
     // A video found on the channel is the owner's own: linked, nothing put
     // on it.
     if !kept.found {
         cover_on(api, tell, words, step, &video, &mut kept, &mut notes);
-        playlists_on(api, words, step, &video, &mut kept, &mut notes, make);
+        joined = playlists_on(api, words, step, &video, &mut kept, &mut notes, make);
     }
     if notes.is_empty() {
         notes.push(words.nothing_left(&link));
@@ -476,6 +483,7 @@ fn finish(
         message: Some(notes.join(" ")),
         released: Some(Released { url: link, out_on }),
         meta: kept.to_map(),
+        playlists: joined,
         ..Outcome::default()
     }
 }
@@ -554,6 +562,8 @@ fn cover_on(
     }
 }
 
+/// Put the video in the playlists it goes in and is not in yet. Which ones
+/// they are there, each with its page, is what kilna keeps of them.
 fn playlists_on(
     api: &mut Api,
     words: Words,
@@ -562,61 +572,90 @@ fn playlists_on(
     kept: &mut Kept,
     notes: &mut Vec<String>,
     make: bool,
-) {
-    let mut wanted: Vec<&String> = Vec::new();
-    for name in &step.playlists {
-        let key = text::playlist_key(name);
+) -> Vec<ChannelPlaylist> {
+    let mut wanted: Vec<&Place> = Vec::new();
+    for place in &step.playlists {
+        let key = text::playlist_key(&place.name);
         let done = kept
             .playlists
             .iter()
             .any(|one| text::playlist_key(one) == key);
-        let twice = wanted.iter().any(|one| text::playlist_key(one) == key);
+        let twice = wanted
+            .iter()
+            .any(|one| text::playlist_key(&one.name) == key);
         if !done && !twice && !key.is_empty() {
-            wanted.push(name);
+            wanted.push(place);
         }
     }
+    let mut joined = Vec::new();
     if wanted.is_empty() {
-        return;
+        return joined;
     }
-    let mut existing = match youtube::playlists(api) {
-        Ok(existing) => existing,
+    let failed =
+        |failure: &Failure| words.after_upload(words.the_playlists(), &words.failure(failure));
+    let mut listed = match youtube::playlists(api) {
+        Ok(listed) => listed,
         Err(failure) => {
-            notes.push(words.after_upload(words.the_playlists(), &words.failure(&failure)));
-            return;
+            notes.push(failed(&failure));
+            return joined;
         }
     };
     let mut added = Vec::new();
     let mut missing = Vec::new();
-    for name in wanted {
-        let key = text::playlist_key(name);
-        let id = existing
-            .iter()
-            .find(|(title, _)| text::playlist_key(title) == key)
-            .map(|(_, id)| id.clone());
-        let id = match id {
-            Some(id) => id,
-            None if make => match youtube::make_playlist(api, name) {
-                Ok(id) => {
-                    existing.push((name.clone(), id.clone()));
-                    id
+    for place in wanted {
+        // By its page first: it may go by another name there.
+        let key = text::playlist_key(&place.name);
+        let found = place
+            .page
+            .as_ref()
+            .and_then(|page| listed.iter().find(|one| one.id == *page))
+            .or_else(|| {
+                listed
+                    .iter()
+                    .find(|one| text::playlist_key(&one.title) == key)
+            })
+            .cloned();
+        let there = match found {
+            Some(there) => there,
+            None if make => {
+                let made = youtube::make_playlist(api, &place.name, &place.description);
+                match made {
+                    Ok(id) => {
+                        let there = Listed {
+                            id,
+                            title: place.name.clone(),
+                            description: place.description.clone(),
+                            ..Listed::default()
+                        };
+                        listed.push(there.clone());
+                        there
+                    }
+                    Err(failure) => {
+                        notes.push(failed(&failure));
+                        break;
+                    }
                 }
-                Err(failure) => {
-                    notes.push(words.after_upload(words.the_playlists(), &words.failure(&failure)));
-                    break;
-                }
-            },
+            }
             None => {
-                missing.push(name.clone());
+                missing.push(place.name.clone());
                 continue;
             }
         };
-        match youtube::add_to_playlist(api, &id, &video.id) {
-            Ok(()) => {
-                kept.playlists.push(name.clone());
-                added.push(name.clone());
+        let at = (place.first && there.count > 0).then_some(0);
+        let put = match youtube::put_in(api, &there.id, &video.id, at) {
+            Err(failure) if at.is_some() && playlists::keeps_its_order(&failure) => {
+                youtube::put_in(api, &there.id, &video.id, None)
+            }
+            other => other,
+        };
+        match put {
+            Ok(_) => {
+                kept.playlists.push(place.name.clone());
+                added.push(place.name.clone());
+                joined.push(playlists::said(&there, place.playlist.clone(), None));
             }
             Err(failure) => {
-                notes.push(words.after_upload(words.the_playlists(), &words.failure(&failure)));
+                notes.push(failed(&failure));
                 break;
             }
         }
@@ -627,6 +666,7 @@ fn playlists_on(
     if !missing.is_empty() {
         notes.push(words.no_playlist(&missing.join(", ")));
     }
+    joined
 }
 
 #[cfg(test)]

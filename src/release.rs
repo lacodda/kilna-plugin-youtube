@@ -105,6 +105,50 @@ impl CoverMark {
     }
 }
 
+/// A playlist a release goes in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Place {
+    /// kilna's id of it, since kilna v0.253.
+    pub playlist: Option<String>,
+    pub name: String,
+    /// YouTube's id of it, read off its page when kilna keeps it.
+    pub page: Option<String>,
+    /// The text under it there, for one that is made.
+    pub description: String,
+    /// The release goes before the rest, not after them: the playlist reads
+    /// the newest first.
+    pub first: bool,
+}
+
+impl Place {
+    /// The playlists a release goes in: kilna's own, each with its page, or -
+    /// from a kilna before v0.253 - the names in the release's field.
+    fn every(subject: &Value, settings: &Map<String, Value>) -> Vec<Self> {
+        if let Some(handed) = subject["playlists"].as_array() {
+            return handed
+                .iter()
+                .filter_map(|one| {
+                    Some(Self {
+                        playlist: one["id"].as_str().map(str::to_owned),
+                        name: one["title"].as_str()?.trim().to_owned(),
+                        page: one["url"].as_str().and_then(text::playlist_of_link),
+                        description: one["description"].as_str().unwrap_or_default().to_owned(),
+                        first: one["first"].as_bool().unwrap_or(false),
+                    })
+                })
+                .collect();
+        }
+        let key = text_setting(settings, "playlists_field", "playlists");
+        text::list_of(field(subject, &key).as_ref())
+            .into_iter()
+            .map(|name| Self {
+                name,
+                ..Self::default()
+            })
+            .collect()
+    }
+}
+
 /// One release, as it goes to YouTube.
 #[derive(Debug, Clone)]
 pub struct Step {
@@ -112,7 +156,7 @@ pub struct Step {
     pub title: String,
     pub description: String,
     pub tags: Vec<String>,
-    pub playlists: Vec<String>,
+    pub playlists: Vec<Place>,
     pub file: Option<PathBuf>,
     pub cover: Option<PathBuf>,
     pub short: bool,
@@ -197,13 +241,6 @@ impl Step {
         );
         let tags =
             text::list_of(field(subject, &text_setting(settings, "tags_field", "tags")).as_ref());
-        let playlists = text::list_of(
-            field(
-                subject,
-                &text_setting(settings, "playlists_field", "playlists"),
-            )
-            .as_ref(),
-        );
         let door_links: Vec<String> = subject["door_links"]
             .as_array()
             .map(|links| {
@@ -219,7 +256,7 @@ impl Step {
             tags: text::tags_of(&tags, &description),
             title,
             description,
-            playlists,
+            playlists: Place::every(subject, settings),
             file: path_of(&subject["file"]),
             cover: path_of(&subject["cover"]).filter(|path| path.is_file()),
             short: text::is_short(&door_links),
@@ -304,11 +341,42 @@ mod tests {
         assert_eq!(step.release, "rel-1");
         assert_eq!(step.title, "Dawn Chorus (audio)");
         assert_eq!(step.tags, ["dawn", "night"]);
-        assert_eq!(step.playlists, ["🖤 Deep Work", "Evening Walks"]);
+        let names: Vec<&str> = step.playlists.iter().map(|one| one.name.as_str()).collect();
+        assert_eq!(names, ["🖤 Deep Work", "Evening Walks"]);
         assert!(step.short);
         assert_eq!(step.kept.video.as_deref(), Some("abcdefghijk"));
         assert_eq!(step.kept.playlists, ["Evening Walks"]);
         assert_eq!(step.moment.unwrap().to_string(), "2026-12-22T13:00:00Z");
+    }
+
+    /// A name with a comma in it was two playlists in the field's text; kilna
+    /// since v0.253 hands each over whole, with its page.
+    #[test]
+    fn the_playlists_kilna_hands_over_go_before_the_names_in_the_field() {
+        let mut subject = subject();
+        subject["playlists"] = json!([
+            { "id": "pl-1", "title": "Rain, Wind & Snow", "first": true,
+              "url": "https://youtube.com/playlist?list=PLrain&si=x", "description": "Wet." },
+            { "id": "pl-2", "title": "Deep Work", "url": null, "description": null },
+        ]);
+        let step = Step::read(&subject, &Map::new()).unwrap();
+        assert_eq!(
+            step.playlists,
+            [
+                Place {
+                    playlist: Some("pl-1".into()),
+                    name: "Rain, Wind & Snow".into(),
+                    page: Some("PLrain".into()),
+                    description: "Wet.".into(),
+                    first: true,
+                },
+                Place {
+                    playlist: Some("pl-2".into()),
+                    name: "Deep Work".into(),
+                    ..Place::default()
+                },
+            ]
+        );
     }
 
     #[test]

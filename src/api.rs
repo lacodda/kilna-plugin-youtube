@@ -370,6 +370,17 @@ impl<'a> Api<'a> {
         let request = Request::new("PUT", Self::url(path, query)).payload(Payload::Json(body));
         Ok(self.call(request, units)?.json())
     }
+
+    /// A deletion, which answers with nothing.
+    pub fn delete(
+        &mut self,
+        path: &str,
+        query: &[(&str, &str)],
+        units: u32,
+    ) -> Result<(), Failure> {
+        self.call(Request::new("DELETE", Self::url(path, query)), units)
+            .map(|_| ())
+    }
 }
 
 #[cfg(test)]

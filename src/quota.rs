@@ -16,8 +16,8 @@ pub mod cost {
     /// A read: `channels.list`, `videos.list`, `playlists.list`,
     /// `playlistItems.list`.
     pub const READ: u32 = 1;
-    /// A write: `videos.update`, `playlistItems.insert`, `playlists.insert`,
-    /// `thumbnails.set`.
+    /// A write: `videos.update`, `thumbnails.set`, and every change of a
+    /// playlist or of what is in it.
     pub const WRITE: u32 = 50;
     /// An upload: `videos.insert`.
     pub const UPLOAD: u32 = 1600;

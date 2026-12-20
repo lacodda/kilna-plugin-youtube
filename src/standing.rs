@@ -143,7 +143,7 @@ fn not_there(api: &mut Api, video: &str) -> bool {
 }
 
 /// Sign in as the space's channel.
-fn signed_in(call: &Invocation, folders: &Folders, words: Words) -> Result<Session, Failure> {
+pub fn signed_in(call: &Invocation, folders: &Folders, words: Words) -> Result<Session, Failure> {
     let client = client_of(call, folders, words)?;
     let token = Token::load(&folders.space)
         .filter(|token| token.client == client.id)
@@ -151,7 +151,7 @@ fn signed_in(call: &Invocation, folders: &Folders, words: Words) -> Result<Sessi
     Ok(Session::new(client, token, Some(folders.space.clone())))
 }
 
-fn channel_of(api: &mut Api, words: Words) -> Result<Channel, Failure> {
+pub fn channel_of(api: &mut Api, words: Words) -> Result<Channel, Failure> {
     let channel = youtube::mine(api)?.ok_or_else(|| Failure::Local(words.no_channel()))?;
     on_its_channel(api, &channel, words)?;
     Ok(channel)

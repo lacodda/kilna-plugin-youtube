@@ -17,6 +17,7 @@ mod links;
 mod numbers;
 mod pages;
 mod pins;
+mod playlists;
 mod protocol;
 mod publish;
 mod quota;
