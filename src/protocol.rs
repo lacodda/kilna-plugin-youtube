@@ -14,6 +14,8 @@
 //! them, and `reply`, which posts an answer written in kilna. Since kilna
 //! v0.229 it may offer `pins`, which looks for the releases whose pinned
 //! comment is not up as written, and puts up the ones the person chose.
+//! Since kilna v0.249 it may offer `availability`, which reads who can still
+//! see the releases there, and `set_availability`, which opens or closes one.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -37,7 +39,7 @@ pub fn manifest() -> Value {
         "descriptions": {
             "ru": "Выкладывает выпуски на YouTube: видео с текстами, моментом выхода, обложкой и плейлистами. Каждое пространство входит в свой канал."
         },
-        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers", "comments", "reply", "pins"] },
+        "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers", "comments", "reply", "pins", "availability", "set_availability"] },
         "commands": [],
         "settings": [
             setting("client", "text", json!(""), "OAuth client file",
@@ -208,6 +210,8 @@ pub struct Outcome {
     pub posted: Option<Posted>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pins: Vec<Pin>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub availability: Vec<Standing>,
 }
 
 impl Outcome {
@@ -271,6 +275,18 @@ pub struct Pin {
     pub meta: Map<String, Value>,
 }
 
+/// Who can still see a release on YouTube: `open`, `unlisted`, `private` or
+/// `deleted`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Standing {
+    pub release: String,
+    pub state: &'static str,
+    /// What there is to say of it: when a booked one goes public, why
+    /// YouTube turned one down.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 /// An answer `reply` put up on YouTube.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Posted {
@@ -332,7 +348,15 @@ mod tests {
         assert_eq!(
             manifest["publish"]["offers"],
             json!([
-                "sign_in", "check", "links", "numbers", "comments", "reply", "pins"
+                "sign_in",
+                "check",
+                "links",
+                "numbers",
+                "comments",
+                "reply",
+                "pins",
+                "availability",
+                "set_availability"
             ])
         );
         assert_eq!(manifest["commands"], json!([]));

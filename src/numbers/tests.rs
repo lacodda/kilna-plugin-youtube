@@ -100,7 +100,8 @@ fn counts() -> crate::api::Response {
     answer(
         200,
         json!({"items": [
-            { "id": SEEN, "statistics": { "viewCount": "1520", "commentCount": "7" } }
+            { "id": SEEN, "statistics": { "viewCount": "1520", "commentCount": "7" },
+              "status": { "privacyStatus": "unlisted" } }
         ]}),
     )
 }
@@ -128,7 +129,8 @@ fn numbers_reads_the_counts_then_how_they_were_watched_and_writes_nothing() {
     let mut script = Script::default();
     script
         .on("GET", "/channels", channel())
-        .on("GET", "/videos?part=statistics", counts())
+        .on("GET", "/videos?part=statistics%2Cstatus", counts())
+        .on("GET", "/oembed", answer(404, json!("Not Found")))
         .on(
             "GET",
             "youtubeanalytics.googleapis.com/v2/reports",
@@ -161,14 +163,18 @@ fn numbers_reads_the_counts_then_how_they_were_watched_and_writes_nothing() {
     );
     let left = lefts(&outcome);
     assert_eq!(left.len(), 2);
-    assert!(left.contains(&(
-        "r2".to_owned(),
-        "not on YouTube: removed, or hidden from this account".to_owned()
-    )));
+    assert!(left.contains(&("r2".to_owned(), "deleted on YouTube".to_owned())));
     assert!(left.contains(&(
         "r3".to_owned(),
         "its link is not a YouTube video".to_owned()
     )));
+    // Who can see each comes with the same answer (kilna v0.249).
+    let standings: Vec<(&str, &str)> = outcome
+        .availability
+        .iter()
+        .map(|one| (one.release.as_str(), one.state))
+        .collect();
+    assert_eq!(standings, [("r1", "unlisted"), ("r2", "deleted")]);
     assert_eq!(
         outcome.message.as_deref(),
         Some("Read the numbers of 1 of 3 releases.")
@@ -196,7 +202,8 @@ fn analytics_turned_off_is_said_and_the_counts_kept() {
     let mut script = Script::default();
     script
         .on("GET", "/channels", channel())
-        .on("GET", "/videos?part=statistics", counts())
+        .on("GET", "/videos?part=statistics%2Cstatus", counts())
+        .on("GET", "/oembed", answer(403, json!("Forbidden")))
         .on(
             "GET",
             "v2/reports",

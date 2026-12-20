@@ -24,7 +24,7 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/lacodda/kilna-plugin-youtube/main/tools/install.sh | sh
 ```
 
-The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.224 or later; a month in one go, the walk by hand when the quota is spent, and links read back need v0.226; numbers, v0.227; comments, v0.228; pinned comments, v0.229. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
+The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.224 or later; a month in one go, the walk by hand when the quota is spent, and links read back need v0.226; numbers, v0.227; comments, v0.228; pinned comments, v0.229; who can see a video, v0.249. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
 
 ## Your Google Cloud project
 
@@ -85,9 +85,19 @@ A count YouTube does not say - likes the channel hides - is left out, never sent
 
 A video that is not public yet takes no comment, and waits for a later run. One with several of the channel's comments under it is left for you to change in Studio: YouTube does not say which of them is pinned. A pinned comment taken down on YouTube since the plugin put it up goes up anew.
 
+## Who can see a video
+
+**Check what is open on YouTube…** (kilna v0.249) - in the calendar's menu, in **Settings → Plugins**, and for one release under **Availability…** - asks YouTube how the videos of the space's releases stand: open to everyone, seen by link, private, or not there any more. kilna keeps what changed since it last knew. It costs 1 unit for every 50 videos, and [numbers](#numbers) bring the same with them at no cost of their own.
+
+A video is called deleted only for sure: the plugin put it on this channel itself, or YouTube's public card of it answers "not found". One that may be private on another channel is left out, and said so. A private video booked to go public, and one YouTube turned down, come with the reason.
+
+**Closing or opening.** On a release's **Availability…**, choose how it should stand and leave **Change it on YouTube now** ticked: the video becomes public, unlisted or private, 51 units. Its license, embedding, public statistics and audience go back as they stood, and the AI declaration as the release keeps it, else as the setting says: YouTube takes that one and never says it back. kilna keeps how the video stands after, as YouTube answers.
+
+**The plugin deletes no video.** kilna does not ask for it, and there is no such command: a deletion cannot be taken back. Delete in YouTube Studio; the next check finds it gone.
+
 ## Quota
 
-A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. Reading the channel for links costs 1 unit and 2 more for every 50 videos; reading comments, 1 unit for every 100; an answer, 50; looking for pinned comments, 1 a video, and putting one up or changing it, 50. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
+A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. Reading the channel for links costs 1 unit and 2 more for every 50 videos; reading comments, 1 unit for every 100; an answer, 50; looking for pinned comments, 1 a video, and putting one up or changing it, 50; asking who can see the videos, 1 for every 50, and opening or closing one, 51. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
 
 ## Settings
 
@@ -109,11 +119,11 @@ kilna hands the plugin two folders of its own on this machine, outside the space
 
 ## Status
 
-The plugin is built and tested on Windows, macOS and Linux against a scripted YouTube: a booked upload with its cover and playlists, a video already on the channel, twins, a spent day and a day that cannot pay, a short's cover waiting, a second run sending only what is left, an upload taken up after a break, a dropped connection, links matched by title and told apart by day, numbers read through both APIs, through the pages when the quota is spent, and without the analytics when they are off, and comments read back to a day, looked at again while they wait, read from the pages when the API refuses, and answered, and pinned comments looked for, put up, changed in place, put up anew when taken down there, and stopped by a spent day with what went up kept. It has not yet been run against a real channel.
+The plugin is built and tested on Windows, macOS and Linux against a scripted YouTube: a booked upload with its cover and playlists, a video already on the channel, twins, a spent day and a day that cannot pay, a short's cover waiting, a second run sending only what is left, an upload taken up after a break, a dropped connection, links matched by title and told apart by day, numbers read through both APIs, through the pages when the quota is spent, and without the analytics when they are off, and comments read back to a day, looked at again while they wait, read from the pages when the API refuses, and answered, and pinned comments looked for, put up, changed in place, put up anew when taken down there, and stopped by a spent day with what went up kept, and videos found open, by link, private, turned down, deleted or hidden, closed with the rest of their status kept, and left alone on another channel. It has not yet been run against a real channel.
 
 ## The protocol
 
-A kilna plugin is an executable run once per call: `--manifest` prints what it offers, `run` reads one invocation on stdin and prints one outcome on stdout. A publishing plugin names its platform in the manifest - `"publish": { "service": "YouTube", "offers": ["sign_in", "check", "links", "numbers", "comments", "reply", "pins"] }` - and kilna asks it `publish` and what it offers with `"target": "publish"`, handing it the release as kilna's outgoing step and two folders of its own. See [Writing a plugin](https://lacodda.github.io/kilna/guides/writing-a-plugin/).
+A kilna plugin is an executable run once per call: `--manifest` prints what it offers, `run` reads one invocation on stdin and prints one outcome on stdout. A publishing plugin names its platform in the manifest - `"publish": { "service": "YouTube", "offers": ["sign_in", "check", "links", "numbers", "comments", "reply", "pins", "availability", "set_availability"] }` - and kilna asks it `publish` and what it offers with `"target": "publish"`, handing it the release as kilna's outgoing step and two folders of its own. See [Writing a plugin](https://lacodda.github.io/kilna/guides/writing-a-plugin/).
 
 ## License
 

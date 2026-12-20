@@ -278,6 +278,57 @@ impl Words {
         )
     }
 
+    /// Why a video that is not there has no numbers.
+    pub fn deleted_there(self) -> String {
+        self.say("deleted on YouTube", "удалено на YouTube")
+    }
+
+    pub fn reading_standings(self) -> String {
+        self.say("Asking who can see the videos", "Узнаю, кому видны видео")
+    }
+
+    pub fn setting_standing(self) -> String {
+        self.say("Changing who can see it", "Меняю, кому оно видно")
+    }
+
+    /// What `availability` read, in a line.
+    pub fn standings_read(self, read: usize, asked: usize) -> String {
+        self.say(
+            &format!("YouTube said who can see {read} of {asked} releases."),
+            &format!("YouTube сказал, кому виден выпуск: {read} из {asked}."),
+        )
+    }
+
+    /// A private video booked to go public, by this machine's clock.
+    pub fn goes_public(self, at: jiff::Timestamp) -> String {
+        let at = at.to_zoned(jiff::tz::TimeZone::system());
+        self.say(
+            &format!("goes public there on {}", at.strftime("%-d %b %Y, %H:%M")),
+            &format!("откроется там {}", at.strftime("%d.%m.%Y в %H:%M")),
+        )
+    }
+
+    /// YouTube turned the video down, in its own word for why.
+    pub fn rejected(self, why: &str) -> String {
+        let why = if why.is_empty() {
+            String::new()
+        } else {
+            format!(": {why}")
+        };
+        self.say(
+            &format!("turned down by YouTube{why}"),
+            &format!("отклонено YouTube{why}"),
+        )
+    }
+
+    /// Nothing is deleted from here, whoever asks.
+    pub fn never_deletes(self) -> String {
+        self.say(
+            "The plugin opens a video, leaves it by link or closes it, and never deletes one: that is done in YouTube Studio.",
+            "Плагин открывает видео, оставляет по ссылке или закрывает, но не удаляет: удаляют в YouTube Studio.",
+        )
+    }
+
     pub fn no_numbers(self) -> String {
         self.say(
             "YouTube said none of its numbers",

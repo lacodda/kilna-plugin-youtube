@@ -8,15 +8,18 @@
 //! which keeps a quota of its own; and, when the Data API refuses, the
 //! counts read from each video's page by yt-dlp. A count YouTube does not say is left out,
 //! never sent as nought. Nothing is written: kilna keeps what was read.
+//! The same answer of the Data API says who can see each video, and since
+//! kilna v0.249 that goes back with the numbers: a video closed or deleted
+//! on YouTube is learned of without being asked after.
 
 use std::collections::BTreeMap;
 
 use crate::api::{Api, Failure};
 use crate::auth::{Session, Token};
-use crate::links::Mine;
-use crate::protocol::{Folders, Invocation, Left, Outcome, Reading, text_setting};
+use crate::protocol::{Folders, Invocation, Outcome, Reading, Standing, text_setting};
 use crate::publish::{World, client_of, on_its_channel};
 use crate::quota::Ledger;
+use crate::standing::{Asked, left_out, told};
 use crate::words::Words;
 use crate::youtube::{self, Counts, Watched};
 
@@ -29,6 +32,8 @@ const BEGINNING: &str = "2005-04-23";
 struct Read {
     counts: BTreeMap<String, Counts>,
     watched: BTreeMap<String, Watched>,
+    /// Who can see each release, as far as YouTube's API said it.
+    standings: Vec<Standing>,
     notes: Vec<String>,
 }
 
@@ -39,32 +44,16 @@ pub fn numbers(
     world: &mut World,
     words: Words,
 ) -> Result<Outcome, Failure> {
-    let mine: Vec<Mine> = call.subject["releases"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|one| Mine::read(one, &call.settings))
-        .collect();
     let mut left = Vec::new();
-    let mut asked: Vec<(&Mine, String)> = Vec::new();
-    for one in &mine {
-        match &one.video {
-            Some(video) => asked.push((one, video.clone())),
-            None => left.push(Left {
-                title: one.title.clone(),
-                why: words.not_a_video(),
-                release: Some(one.id.clone()),
-                url: one.url.clone(),
-            }),
-        }
-    }
-    let mut ids: Vec<String> = asked.iter().map(|(_, video)| video.clone()).collect();
+    let asked = Asked::every(call, words, &mut left);
+    let handed = asked.len() + left.len();
+    let mut ids: Vec<String> = asked.iter().map(|one| one.video.clone()).collect();
     ids.sort();
     ids.dedup();
 
     let mut read = Read::default();
     if !ids.is_empty()
-        && let Err(failure) = by_api(call, folders, ledger, world, words, &ids, &mut read)
+        && let Err(failure) = by_api(call, folders, ledger, world, words, &asked, &ids, &mut read)
     {
         // The pages, for what the API did not read: the counts everyone
         // sees, all the way round a refusal.
@@ -92,31 +81,33 @@ pub fn numbers(
     }
 
     let mut numbers = Vec::new();
-    for (one, video) in &asked {
-        let values = values_of(read.counts.get(video), read.watched.get(video));
+    for one in &asked {
+        let values = values_of(read.counts.get(&one.video), read.watched.get(&one.video));
         if values.is_empty() {
-            left.push(Left {
-                title: one.title.clone(),
-                why: if read.counts.contains_key(video) {
-                    words.no_numbers()
-                } else {
-                    words.not_on_youtube()
-                },
-                release: Some(one.id.clone()),
-                url: one.url.clone(),
-            });
+            let gone = |standing: &Standing| {
+                standing.release == one.mine.id && standing.state == "deleted"
+            };
+            let why = if read.counts.contains_key(&one.video) {
+                words.no_numbers()
+            } else if read.standings.iter().any(gone) {
+                words.deleted_there()
+            } else {
+                words.not_on_youtube()
+            };
+            left.push(left_out(&one.mine, why));
             continue;
         }
         numbers.push(Reading {
-            release: one.id.clone(),
+            release: one.mine.id.clone(),
             values,
         });
     }
-    let mut message = vec![words.numbers_read(numbers.len(), mine.len())];
+    let mut message = vec![words.numbers_read(numbers.len(), handed)];
     message.extend(read.notes);
     Ok(Outcome {
         message: Some(message.join(" ")),
         numbers,
+        availability: read.standings,
         left,
         ..Outcome::default()
     })
@@ -125,12 +116,14 @@ pub fn numbers(
 /// Read through YouTube's APIs as the space's channel: the counts, then how
 /// they were watched. A refusal of the counts is the run's to go round; one
 /// of the analytics is said beside the counts.
+#[allow(clippy::too_many_arguments)]
 fn by_api(
     call: &Invocation,
     folders: &Folders,
     ledger: &mut Ledger,
     world: &mut World,
     words: Words,
+    asked: &[Asked],
     ids: &[String],
     read: &mut Read,
 ) -> Result<(), Failure> {
@@ -151,7 +144,13 @@ fn by_api(
         });
     }
     (world.tell)(Some(0.2), &words.reading_numbers());
-    read.counts = youtube::counts(&mut api, ids)?;
+    let mut states = BTreeMap::new();
+    for (id, (counts, state)) in youtube::counts(&mut api, ids)? {
+        read.counts.insert(id.clone(), counts);
+        states.insert(id, state);
+    }
+    // What is hidden is said once, with the numbers it has none of.
+    (read.standings, _) = told(&mut api, &channel, asked, &states, world.now, words);
     let there: Vec<String> = read.counts.keys().cloned().collect();
     if there.is_empty() {
         return Ok(());

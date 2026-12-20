@@ -192,22 +192,131 @@ pub struct Counts {
     pub comments: Option<u64>,
 }
 
+/// Who can see a video, as YouTube says it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct State {
+    /// `public`, `unlisted` or `private`.
+    pub privacy: Option<String>,
+    /// When a private one goes public.
+    pub publish_at: Option<String>,
+    /// Why YouTube turned it down, when it did: `copyright`, `claim`…
+    pub rejected: Option<String>,
+}
+
+impl State {
+    fn read(status: &Value) -> Self {
+        Self {
+            privacy: status["privacyStatus"].as_str().map(str::to_owned),
+            publish_at: status["publishAt"].as_str().map(str::to_owned),
+            rejected: (status["uploadStatus"].as_str() == Some("rejected")).then(|| {
+                status["rejectionReason"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            }),
+        }
+    }
+}
+
+/// Who can see these videos, by id: one unit a page of fifty. A video
+/// YouTube does not answer for is not there.
+pub fn states(api: &mut Api, ids: &[String]) -> Result<BTreeMap<String, State>, Failure> {
+    let mut found = BTreeMap::new();
+    for chunk in ids.chunks(PAGE) {
+        let joined = chunk.join(",");
+        let page = api.get("videos", &[("part", "status"), ("id", &joined)], cost::READ)?;
+        for item in page["items"].as_array().into_iter().flatten() {
+            if let Some(id) = item["id"].as_str() {
+                found.insert(id.to_owned(), State::read(&item["status"]));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// A video's status whole, and whose it is.
+#[derive(Debug, Clone)]
+pub struct Status {
+    pub channel: String,
+    pub state: State,
+    pub status: Value,
+}
+
+/// One video's status, when YouTube answers for it.
+pub fn status_of(api: &mut Api, id: &str) -> Result<Option<Status>, Failure> {
+    let page = api.get(
+        "videos",
+        &[("part", "snippet,status"), ("id", id)],
+        cost::READ,
+    )?;
+    Ok(page["items"]
+        .as_array()
+        .and_then(|items| items.first())
+        .map(|item| Status {
+            channel: item["snippet"]["channelId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            state: State::read(&item["status"]),
+            status: item["status"].clone(),
+        }))
+}
+
+/// What of a video's status an update may set: sent back as it stood,
+/// because YouTube resets what an update of the part leaves out.
+const KEPT_STATUS: [&str; 4] = [
+    "license",
+    "embeddable",
+    "publicStatsViewable",
+    "selfDeclaredMadeForKids",
+];
+
+/// Open a video to everyone, leave it by link or close it: `privacy` as
+/// YouTube names it. A moment it was booked for goes with the change. How
+/// it stands after, as YouTube answers.
+pub fn set_privacy(
+    api: &mut Api,
+    id: &str,
+    status: &Value,
+    privacy: &str,
+    synthetic: bool,
+) -> Result<State, Failure> {
+    let mut next = serde_json::Map::new();
+    next.insert("privacyStatus".to_owned(), privacy.into());
+    next.insert("containsSyntheticMedia".to_owned(), synthetic.into());
+    for key in KEPT_STATUS {
+        if let Some(value) = status.get(key).filter(|value| !value.is_null()) {
+            next.insert(key.to_owned(), value.clone());
+        }
+    }
+    let answer = api.put(
+        "videos",
+        &[("part", "status")],
+        serde_json::json!({ "id": id, "status": next }),
+        cost::WRITE,
+    )?;
+    Ok(State::read(&answer["status"]))
+}
+
 /// What reading the counts of `videos` videos costs: a page of fifty, one
 /// unit each.
 pub fn counts_cost(videos: usize) -> u32 {
     u32::try_from(videos.div_ceil(PAGE)).unwrap_or(u32::MAX) * cost::READ
 }
 
-/// The counts of these videos, by id: one a page of fifty. A video YouTube
-/// does not answer for - removed, or hidden from this account - is not
-/// there.
-pub fn counts(api: &mut Api, ids: &[String]) -> Result<BTreeMap<String, Counts>, Failure> {
+/// What everyone sees of a video, and who everyone is.
+pub type Seen = (Counts, State);
+
+/// The counts of these videos and who can see them, by id: one unit a page
+/// of fifty. A video YouTube does not answer for - removed, or hidden from
+/// this account - is not there.
+pub fn counts(api: &mut Api, ids: &[String]) -> Result<BTreeMap<String, Seen>, Failure> {
     let mut found = BTreeMap::new();
     for chunk in ids.chunks(PAGE) {
         let joined = chunk.join(",");
         let page = api.get(
             "videos",
-            &[("part", "statistics"), ("id", &joined)],
+            &[("part", "statistics,status"), ("id", &joined)],
             cost::READ,
         )?;
         for item in page["items"].as_array().into_iter().flatten() {
@@ -218,11 +327,14 @@ pub fn counts(api: &mut Api, ids: &[String]) -> Result<BTreeMap<String, Counts>,
                 |key: &str| -> Option<u64> { item["statistics"][key].as_str()?.parse().ok() };
             found.insert(
                 id.to_owned(),
-                Counts {
-                    views: count("viewCount"),
-                    likes: count("likeCount"),
-                    comments: count("commentCount"),
-                },
+                (
+                    Counts {
+                        views: count("viewCount"),
+                        likes: count("likeCount"),
+                        comments: count("commentCount"),
+                    },
+                    State::read(&item["status"]),
+                ),
             );
         }
     }

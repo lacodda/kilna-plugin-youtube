@@ -2,9 +2,8 @@
 //!
 //! A kilna publishing plugin: an executable named `kilna-plugin-*`, run once
 //! per call. `--manifest` names the platform; `run` reads one call from
-//! stdin - `sign_in`, `check`, `publish`, `links` or `numbers` - and answers
-//! on stdout. A space
-//! signs in to its channel through the person's own Google Cloud project;
+//! stdin - `sign_in`, `check`, `publish` and the rest the manifest offers -
+//! and answers on stdout. A space signs in to its channel through the person's own Google Cloud project;
 //! the sign-in and the day's quota are kept in the folders kilna hands the
 //! plugin, never in the space.
 
@@ -22,6 +21,7 @@ mod protocol;
 mod publish;
 mod quota;
 mod release;
+mod standing;
 mod text;
 mod words;
 mod youtube;

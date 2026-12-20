@@ -312,6 +312,12 @@ impl<'a> Api<'a> {
         }
     }
 
+    /// Send a request as anyone would, without the space's sign-in: for what
+    /// YouTube says to everyone, at no cost to the day.
+    pub fn unsigned(&mut self, request: Request) -> Result<Response, Failure> {
+        self.transport.send(&request).map_err(Failure::Network)
+    }
+
     /// A call that costs `units`: refused before it goes when the day
     /// cannot pay, counted once answered, an error status made a failure.
     pub fn call(&mut self, request: Request, units: u32) -> Result<Response, Failure> {

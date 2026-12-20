@@ -60,7 +60,16 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
     let words = Words::of(call.language.as_deref());
     if !matches!(
         call.command.as_str(),
-        "publish" | "sign_in" | "check" | "links" | "numbers" | "comments" | "reply" | "pins"
+        "publish"
+            | "sign_in"
+            | "check"
+            | "links"
+            | "numbers"
+            | "comments"
+            | "reply"
+            | "pins"
+            | "availability"
+            | "set_availability"
     ) {
         return Outcome::failed(words.unknown(&call.command));
     }
@@ -77,6 +86,8 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
         "comments" => crate::comments::comments(call, folders, &mut ledger, world, words),
         "reply" => crate::comments::reply(call, folders, &mut ledger, world, words),
         "pins" => crate::pins::pins(call, folders, &mut ledger, world, words),
+        "availability" => crate::standing::availability(call, folders, &mut ledger, world, words),
+        "set_availability" => crate::standing::set(call, folders, &mut ledger, world, words),
         _ => check(call, folders, &mut ledger, world, words),
     };
     let mut outcome = done.unwrap_or_else(|failure| stopped(&failure, world.now, words));
