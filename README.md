@@ -24,7 +24,7 @@ macOS and Linux:
 curl -fsSL https://raw.githubusercontent.com/lacodda/kilna-plugin-youtube/main/tools/install.sh | sh
 ```
 
-The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.224 or later; a month in one go, the walk by hand when the quota is spent, and links read back need v0.226; numbers, v0.227; comments, v0.228; pinned comments, v0.229; who can see a video, v0.249; the channel's playlists, v0.253. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
+The installer puts the plugin in kilna's `plugins` folder. It needs kilna v0.257 or later: its OAuth client and its yt-dlp are files chosen in the system's dialog, a kind of setting an older kilna cannot read. Plugin v0.7.0 is the last for an older kilna. `KILNA_PLUGIN_YOUTUBE_VERSION` pins a release, `KILNA_PLUGIN_YOUTUBE_DIR` another folder.
 
 ## Your Google Cloud project
 
@@ -116,12 +116,12 @@ In kilna: **Settings → Plugins → YouTube**.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `client` | empty | The OAuth client file of your Google Cloud project. Kept as a copy for every space of this machine: a space with this empty uses the client set last. |
+| `client` | empty | The OAuth client file of your Google Cloud project, chosen with **Choose…**. Kept as a copy for every space of this machine: a space with this empty uses the client set last. |
 | `daily_quota` | `10000` | The project's units a day, when Google raised them. |
 | `synthetic` | on | Declare every video as altered or synthetic content. |
 | `make_playlists` | off | When a release is put out, make a playlist it stands in and the channel does not have, public. |
 | `category` | `10` | YouTube's category for every upload; 10 is Music. |
-| `yt_dlp` | `yt-dlp` | The yt-dlp that reads the numbers and the comments from each video's page when the API refuses: its path, or its name on PATH. |
+| `yt_dlp` | `yt-dlp` | The yt-dlp that reads the numbers and the comments from each video's page when the API refuses: its path, chosen with **Choose…**, or its name on PATH, written by hand. |
 | `title_field`, `description_field`, `tags_field`, `playlists_field`, `pinned_field` | `title`, `description`, `tags`, `playlists`, `pinned` | The release fields - or keys of its meta - the words are read from. |
 
 ## Where it keeps what

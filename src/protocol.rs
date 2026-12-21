@@ -19,7 +19,10 @@
 //! Since kilna v0.253 it may offer `playlists`, which reads the channel's
 //! playlists with what is in them, and `set_playlists`, which brings one to
 //! stand as kilna keeps it; a release put out is then handed the playlists it
-//! goes in as kilna keeps them, each with its page.
+//! goes in as kilna keeps them, each with its page. Since kilna v0.257 a
+//! setting may be a `file`, chosen in the system's dialog: the OAuth client
+//! and the yt-dlp program are. An older kilna cannot read such a manifest,
+//! so this plugin needs v0.257.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -47,10 +50,10 @@ pub fn manifest() -> Value {
         "publish": { "service": SERVICE, "offers": ["sign_in", "check", "links", "numbers", "comments", "reply", "pins", "availability", "set_availability", "playlists", "set_playlists"] },
         "commands": [],
         "settings": [
-            setting("client", "text", json!(""), "OAuth client file",
+            path_setting(setting("client", "file", json!(""), "OAuth client file",
                 "Путь к файлу OAuth-клиента",
                 "The client_secret.json of your Google Cloud project's desktop OAuth client. Set once: one project serves every channel, and every space on this machine uses the client set last.",
-                "client_secret.json настольного OAuth-клиента вашего проекта Google Cloud. Указывается один раз: один проект обслуживает все каналы, и все пространства этой машины берут последний указанный."),
+                "client_secret.json настольного OAuth-клиента вашего проекта Google Cloud. Указывается один раз: один проект обслуживает все каналы, и все пространства этой машины берут последний указанный."), &["json"]),
             setting("daily_quota", "number", json!(10000), "Units a day",
                 "Единиц в сутки",
                 "The project's YouTube Data API quota a day, shared by every space. An upload takes about 1 600.",
@@ -67,7 +70,7 @@ pub fn manifest() -> Value {
                 "Категория",
                 "YouTube's category id for every upload: 10 is Music.",
                 "Номер категории YouTube для каждой загрузки: 10 - «Музыка»."),
-            setting("yt_dlp", "text", json!("yt-dlp"), "yt-dlp program",
+            setting("yt_dlp", "file", json!("yt-dlp"), "yt-dlp program",
                 "Программа yt-dlp",
                 "When YouTube's API refuses - the day's quota is spent, the space is not signed in - views, likes and comments, and the comments' words, are read from each video's page by yt-dlp: its path, or its name on PATH. Watch time and subscribers need the API.",
                 "Когда API YouTube отказывает - квота дня исчерпана, пространство не вошло, - просмотры, лайки, комментарии и их тексты читаются со страницы каждого видео программой yt-dlp: её путь или имя в PATH. Время просмотра и подписки - только через API."),
@@ -88,6 +91,12 @@ pub fn manifest() -> Value {
                 "Ключ поля выпуска или его меты с комментарием, который канал закрепляет под видео."),
         ],
     })
+}
+
+/// A `file` setting that offers only these endings in kilna's dialog.
+fn path_setting(mut setting: Value, extensions: &[&str]) -> Value {
+    setting["extensions"] = json!(extensions);
+    setting
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -410,6 +419,21 @@ mod tests {
             .map(|one| one["key"].as_str().unwrap())
             .collect();
         assert!(keys.contains(&"client") && keys.contains(&"daily_quota"));
+        let of = |key: &str| {
+            manifest["settings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|one| one["key"] == key)
+                .unwrap()
+                .clone()
+        };
+        // Chosen in kilna's dialog (v0.257): the client among JSON files, the
+        // program among every file - a name on PATH is still written by hand.
+        assert_eq!(of("client")["type"], "file");
+        assert_eq!(of("client")["extensions"], json!(["json"]));
+        assert_eq!(of("yt_dlp")["type"], "file");
+        assert!(of("yt_dlp").get("extensions").is_none());
     }
 
     #[test]
