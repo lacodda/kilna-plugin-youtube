@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.8.0] - 2026-12-20
+
+### Features
+- Pick the OAuth client and yt-dlp in kilna's dialog
+
+### Breaking Changes
+- A kilna before v0.257 cannot read a `file` setting; the plugin needs kilna v0.257.
+
 ## [0.7.0] - 2026-12-20
 
 ### Features
