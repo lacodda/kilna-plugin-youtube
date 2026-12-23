@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.9.0] - 2026-12-23
+
+### Features
+- Tell kilna which playlists the front page shows
+- Say where the plugin is developed, for kilna to tell of a newer one
+
 ## [0.8.0] - 2026-12-20
 
 ### Features
