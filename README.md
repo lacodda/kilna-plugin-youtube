@@ -97,7 +97,7 @@ A video is called deleted only for sure: the plugin put it on this channel itsel
 
 ## Playlists
 
-**Read the channel's playlists** (kilna v0.253) - on kilna's Playlists screen - reads every playlist of the channel with what is in it: 1 unit for every 50 playlists, and 1 for every 50 videos in each. Each video is told by the link of the release it is; one no release links is handed over by its title. A playlist is the one of kilna's whose page it is, else the one of its name. kilna shows where the two differ, and you choose which side is right, a playlist at a time or all of them.
+**Read the channel's playlists** (kilna v0.253) - on kilna's Playlists screen - reads every playlist of the channel with what is in it: 1 unit for every 50 playlists, 1 for every 50 videos in each, and 1 for the channel's front page. Since 0.9 kilna (v1.24) is told which playlists the front page shows, so a seasonal one brought forward there is not asked for again. Each video is told by the link of the release it is; one no release links is handed over by its title. A playlist is the one of kilna's whose page it is, else the one of its name. kilna shows where the two differ, and you choose which side is right, a playlist at a time or all of them.
 
 **Bringing the channel to what kilna keeps** makes the fewest changes that get it there, 50 units each: a playlist made, its name and text written, a video put in by its neighbour, taken out, moved. A playlist of two hundred turned round is moved video by video, so kilna says what it will cost before you press. When the day's quota runs out halfway, what was done is kept, the rest is named, and the next run goes on from there.
 
@@ -108,7 +108,7 @@ A video is called deleted only for sure: the plugin put it on this channel itsel
 
 ## Quota
 
-A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. Reading the channel for links costs 1 unit and 2 more for every 50 videos; reading comments, 1 unit for every 100; an answer, 50; looking for pinned comments, 1 a video, and putting one up or changing it, 50; asking who can see the videos, 1 for every 50, and opening or closing one, 51; reading the playlists, 1 for every 50 videos in each, and every change of one, 50. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
+A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. Reading the channel for links costs 1 unit and 2 more for every 50 videos; reading comments, 1 unit for every 100; an answer, 50; looking for pinned comments, 1 a video, and putting one up or changing it, 50; asking who can see the videos, 1 for every 50, and opening or closing one, 51; reading the playlists, 1 for every 50 videos in each and 1 for the front page, and every change of one, 50. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
 
 ## Settings
 

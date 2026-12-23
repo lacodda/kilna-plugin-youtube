@@ -92,6 +92,7 @@ pub fn said(
             _ => "open",
         },
         playlist,
+        featured: None,
         items,
     }
 }
@@ -121,13 +122,16 @@ pub fn read(
     (world.tell)(Some(0.02), &words.checking());
     channel_of(&mut api, words)?;
     let listed = youtube::playlists(&mut api)?;
-    let needs = listed.iter().map(youtube::entries_cost).sum();
+    let needs = listed.iter().map(youtube::entries_cost).sum::<u32>() + cost::READ;
     if !api.ledger.affords(needs) {
         return Err(Failure::DayCannotPay {
             needs,
             left: api.ledger.left(),
         });
     }
+    // The page's sections are the least of what is read: without them the
+    // playlists are still worth having.
+    let front = youtube::front_page(&mut api).ok();
     let mut found = Vec::new();
     let mut inside = 0;
     for (at, one) in listed.iter().enumerate() {
@@ -140,7 +144,10 @@ pub fn read(
         };
         inside += entries.len();
         let items = entries.iter().map(|entry| videos.said(entry)).collect();
-        found.push(said(one, pages.get(&one.id).cloned(), Some(items)));
+        found.push(ChannelPlaylist {
+            featured: front.as_ref().map(|ids| ids.contains(&one.id)),
+            ..said(one, pages.get(&one.id).cloned(), Some(items))
+        });
     }
     Ok(Outcome {
         message: Some(words.playlists_read(found.len(), inside)),

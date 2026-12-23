@@ -2,7 +2,7 @@
 //! the one YouTube Analytics report it reads, which counts against a quota
 //! of its own.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::Duration;
@@ -694,6 +694,23 @@ pub fn playlists(api: &mut Api) -> Result<Vec<Listed>, Failure> {
             _ => return Ok(found),
         }
     }
+}
+
+/// The playlists on the channel's front page: the ones its sections show, one
+/// to a section or several.
+pub fn front_page(api: &mut Api) -> Result<HashSet<String>, Failure> {
+    let query = [("part", "contentDetails"), ("mine", "true")];
+    let page = api.get("channelSections", &query, cost::READ)?;
+    let sections = page["items"].as_array().into_iter().flatten();
+    Ok(sections
+        .flat_map(|one| {
+            one["contentDetails"]["playlists"]
+                .as_array()
+                .into_iter()
+                .flatten()
+        })
+        .filter_map(|id| id.as_str().map(str::to_owned))
+        .collect())
 }
 
 /// Something in a playlist: its place is its place in the list.

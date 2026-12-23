@@ -229,6 +229,17 @@ fn every_playlist_is_read_with_what_is_in_it_and_whose_it_is() {
                 json!({"items": [listed("PLnight", "🌌 Night Roads", 2), listed("PLnew", "Deep Work", 0)]}),
             ),
         )
+        .on(
+            "GET",
+            "/channelSections?",
+            answer(
+                200,
+                json!({"items": [
+                    { "id": "uploads" },
+                    { "id": "row", "contentDetails": { "playlists": ["PLnight", "PLgone"] } }
+                ]}),
+            ),
+        )
         .on("GET", "/playlistItems", inside("aZ"));
     let outcome = run_with(
         &dir,
@@ -256,7 +267,12 @@ fn every_playlist_is_read_with_what_is_in_it_and_whose_it_is() {
     assert_eq!(new.playlist, None, "kilna tells it by its name");
     assert_eq!(new.items.as_ref().unwrap().len(), 0);
     assert_eq!(outcome.prices["add"], 50.0);
-    assert_eq!(outcome.quota.unwrap().used, 3.0, "an empty one is not read");
+    assert_eq!(
+        (night.featured, new.featured),
+        (Some(true), Some(false)),
+        "the front page shows one"
+    );
+    assert_eq!(outcome.quota.unwrap().used, 4.0, "an empty one is not read");
     assert!(script.sent.iter().all(|one| one.method == "GET"));
 }
 

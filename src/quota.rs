@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 /// What a call costs, as YouTube counts it.
 pub mod cost {
     /// A read: `channels.list`, `videos.list`, `playlists.list`,
-    /// `playlistItems.list`.
+    /// `playlistItems.list`, `channelSections.list`.
     pub const READ: u32 = 1;
     /// A write: `videos.update`, `thumbnails.set`, and every change of a
     /// playlist or of what is in it.

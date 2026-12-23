@@ -322,6 +322,10 @@ pub struct ChannelPlaylist {
     /// The one of kilna's it is, when kilna keeps its page or asked for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playlist: Option<String>,
+    /// Whether it stands on the channel's front page (kilna v1.24); none when
+    /// that was not looked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub featured: Option<bool>,
     /// What is in it, in its order; none when it was not read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub items: Option<Vec<ChannelItem>>,
