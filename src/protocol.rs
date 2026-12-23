@@ -43,6 +43,7 @@ pub fn manifest() -> Value {
         "protocol_version": PROTOCOL_VERSION,
         "name": "YouTube",
         "version": env!("CARGO_PKG_VERSION"),
+        "repository": env!("CARGO_PKG_REPOSITORY"),
         "description": "Puts releases out on YouTube: the video with its words, its moment, its cover and its playlists. Each space signs in to its own channel.",
         "descriptions": {
             "ru": "Выкладывает выпуски на YouTube: видео с текстами, моментом выхода, обложкой и плейлистами. Каждое пространство входит в свой канал."
