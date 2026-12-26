@@ -361,7 +361,7 @@ fn a_day_with_no_uploads_left_says_so_and_keeps_its_units() {
     assert!(error.contains("on this computer's clock"), "{error}");
     assert_eq!(outcome.stop, Some("quota"));
     let told = outcome.quota.unwrap();
-    assert_eq!((told.unit.as_str(), told.left), ("uploads", 0.0));
+    assert_eq!((told.unit.as_str(), told.used), ("units", 2.0));
     assert!(script.sent_to("/upload/").is_empty());
     assert_eq!(bench.ledger().left(), 9_998, "the units are counted apart");
 }

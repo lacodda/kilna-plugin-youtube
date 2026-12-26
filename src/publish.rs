@@ -102,21 +102,14 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
         "set_playlists" => playlists::set(call, folders, &mut ledger, world, words),
         _ => check(call, folders, &mut ledger, world, words),
     };
-    // The allowance a run stopped at is the one kilna is told of.
-    let of_uploads = done.as_ref().is_err_and(Failure::of_uploads);
     let mut outcome = done.unwrap_or_else(|failure| stopped(&failure, world.now, words));
-    outcome.quota = Some(if of_uploads {
-        Quota {
-            used: 0.0,
-            left: f64::from(ledger.uploads_left()),
-            unit: "uploads".to_owned(),
-        }
-    } else {
-        Quota {
-            used: f64::from(ledger.spent),
-            left: f64::from(ledger.left()),
-            unit: "units".to_owned(),
-        }
+    // The units alone: kilna keeps the last `left` it was told until the
+    // month ends, and a day with no uploads would stand there long after it
+    // turned. The refusal's own words name the uploads.
+    outcome.quota = Some(Quota {
+        used: f64::from(ledger.spent),
+        left: f64::from(ledger.left()),
+        unit: "units".to_owned(),
     });
     outcome
 }

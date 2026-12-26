@@ -222,11 +222,6 @@ impl Failure {
         }
     }
 
-    /// Whether it is the day's uploads that ran out, and not its units.
-    pub fn of_uploads(&self) -> bool {
-        matches!(self, Self::NoUploadsLeft | Self::Quota(Count::Uploads))
-    }
-
     /// The reason Google gives in an error answer to a call that spends
     /// units; `of_upload` reads the answer to an upload.
     pub fn of(response: &Response) -> Self {
