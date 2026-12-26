@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.10.0] - 2026-12-26
+
+### Features
+- Count the day's uploads apart from its units
+
+### Refactoring
+- Tell kilna of the day's units alone
+
 ## [0.9.0] - 2026-12-23
 
 ### Features
