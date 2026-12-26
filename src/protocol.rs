@@ -31,6 +31,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::quota::UPLOADS_A_DAY;
+
 /// The protocol this plugin speaks.
 pub const PROTOCOL_VERSION: u32 = 1;
 
@@ -57,8 +59,12 @@ pub fn manifest() -> Value {
                 "client_secret.json настольного OAuth-клиента вашего проекта Google Cloud. Указывается один раз: один проект обслуживает все каналы, и все пространства этой машины берут последний указанный."), &["json"]),
             setting("daily_quota", "number", json!(10000), "Units a day",
                 "Единиц в сутки",
-                "The project's YouTube Data API quota a day, shared by every space. An upload takes about 1 600.",
-                "Квота проекта YouTube Data API в сутки, общая для всех пространств. Загрузка берёт около 1 600."),
+                "The project's YouTube Data API quota a day, shared by every space. A cover, a playlist or an answer takes 50, a look at the channel 1; uploads are counted apart.",
+                "Квота проекта YouTube Data API в сутки, общая для всех пространств. Обложка, плейлист или ответ берут 50, взгляд на канал - 1; загрузки считаются отдельно."),
+            setting("daily_uploads", "number", json!(UPLOADS_A_DAY), "Uploads a day",
+                "Загрузок в сутки",
+                "How many videos the project may send a day, shared by every space: 100 unless Google raised it.",
+                "Сколько видео проект может отправить за сутки, общее для всех пространств: 100, если Google не увеличил."),
             setting("synthetic", "boolean", json!(true), "Declare as made with AI",
                 "Отмечать «создано с ИИ»",
                 "Marks every video as altered or synthetic content. YouTube does not say it back when asked, so the plugin keeps it in the release.",
@@ -424,6 +430,7 @@ mod tests {
             .map(|one| one["key"].as_str().unwrap())
             .collect();
         assert!(keys.contains(&"client") && keys.contains(&"daily_quota"));
+        assert!(keys.contains(&"daily_uploads"));
         let of = |key: &str| {
             manifest["settings"]
                 .as_array()

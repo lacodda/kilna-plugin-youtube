@@ -162,7 +162,12 @@ fn a_release_goes_up_booked_for_its_moment_with_its_cover_and_playlists() {
     assert_eq!(outcome.meta["playlists"], json!(["Deep Work"]));
     let message = outcome.message.unwrap();
     assert!(message.contains("Evening Walks"), "{message}");
-    let spent = 1 + 1 + 1600 + 50 + 1 + 50;
+    let spent = 1 + 1 + 50 + 1 + 50;
+    assert_eq!(
+        bench.ledger().uploads_left(),
+        99,
+        "one upload, counted apart"
+    );
     assert_eq!(bench.ledger().used(), spent);
     assert_eq!(outcome.quota.unwrap().used, f64::from(spent));
     assert_eq!(
@@ -261,6 +266,8 @@ fn a_video_already_on_the_channel_under_its_title_is_linked_not_sent() {
             answer(200, json!({"items": [{ "id": "zzzzzzzzzzz", "status": { "privacyStatus": "public" } }]})),
         );
 
+    // A link takes no upload: a day that has none left still makes it.
+    bench.ledger().exhausted(quota::Count::Uploads);
     let outcome = bench.run(&call, &mut script);
 
     let released = outcome.released.unwrap();
@@ -324,15 +331,62 @@ fn a_day_youtube_says_is_spent_stops_the_run_before_anything_is_sent() {
 fn a_run_the_day_cannot_finish_sends_nothing() {
     let bench = Bench::new();
     let mut ledger = bench.ledger();
-    ledger.spend(9_000);
+    ledger.spend(9_950);
     let call = bench.call("publish", bench.subject(false, json!({})));
     let mut script = Script::default();
     script.on("GET", "/channels", channel(10));
     let outcome = bench.run(&call, &mut script);
     let error = outcome.error.unwrap();
-    assert!(error.contains("999 units left"), "{error}");
+    assert!(error.contains("49 units left"), "{error}");
     assert_eq!(outcome.stop, Some("quota"));
     assert_eq!(script.sent.len(), 1, "the one-unit check alone");
+}
+
+#[test]
+fn a_day_with_no_uploads_left_says_so_and_keeps_its_units() {
+    let bench = Bench::new();
+    let mut call = bench.call("publish", bench.subject(false, json!({})));
+    // Raised by Google, or as here cut: what a project may send is a setting.
+    call.settings.insert("daily_uploads".to_owned(), json!(1));
+    bench.ledger().spend_upload();
+    let mut script = Script::default();
+    script.on("GET", "/channels", channel(0)).on(
+        "GET",
+        "/playlistItems",
+        answer(200, json!({"items": []})),
+    );
+    let outcome = bench.run(&call, &mut script);
+    let error = outcome.error.unwrap();
+    assert!(error.contains("uploads for today"), "{error}");
+    assert!(error.contains("on this computer's clock"), "{error}");
+    assert_eq!(outcome.stop, Some("quota"));
+    let told = outcome.quota.unwrap();
+    assert_eq!((told.unit.as_str(), told.left), ("uploads", 0.0));
+    assert!(script.sent_to("/upload/").is_empty());
+    assert_eq!(bench.ledger().left(), 9_998, "the units are counted apart");
+}
+
+#[test]
+fn an_upload_youtube_refuses_for_the_day_spends_the_uploads_alone() {
+    let bench = Bench::new();
+    let call = bench.call("publish", bench.subject(false, json!({})));
+    let mut script = Script::default();
+    script
+        .on("GET", "/channels", channel(0))
+        .on("GET", "/playlistItems", answer(200, json!({"items": []})))
+        .on(
+            "POST",
+            "uploadType=resumable",
+            answer(
+                403,
+                json!({"error": {"errors": [{"reason": "quotaExceeded"}], "message": "spent"}}),
+            ),
+        );
+    let outcome = bench.run(&call, &mut script);
+    let error = outcome.error.unwrap();
+    assert!(error.contains("uploads for today are spent"), "{error}");
+    assert_eq!(bench.ledger().uploads_left(), 0);
+    assert_eq!(bench.ledger().left(), 9_998);
 }
 
 #[test]

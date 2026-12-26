@@ -1,6 +1,7 @@
 //! What the plugin says, in the window's language: English, or Russian.
 
 use crate::api::Failure;
+use crate::quota::Count;
 use crate::text::Problem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -679,7 +680,15 @@ impl Words {
                 &format!("The project's quota for today has {left} units left, and this needs {needs}. It turns at midnight Pacific time."),
                 &format!("В квоте проекта на сегодня осталось {left} единиц, а нужно {needs}. Сутки сменятся в полночь по тихоокеанскому времени."),
             ),
-            Failure::Quota => self.say(
+            Failure::NoUploadsLeft => self.say(
+                "The project's uploads for today are all spent; its units are counted apart. The day turns at midnight Pacific time.",
+                "Загрузки проекта на сегодня кончились; единицы квоты считаются отдельно. Сутки сменятся в полночь по тихоокеанскому времени.",
+            ),
+            Failure::Quota(Count::Uploads) => self.say(
+                "YouTube says the project's uploads for today are spent. The day turns at midnight Pacific time.",
+                "YouTube отвечает, что загрузки проекта на сегодня исчерпаны. Сутки сменятся в полночь по тихоокеанскому времени.",
+            ),
+            Failure::Quota(Count::Units) => self.say(
                 "YouTube says the project's quota for today is spent. It turns at midnight Pacific time.",
                 "YouTube отвечает, что квота проекта на сегодня исчерпана. Сутки сменятся в полночь по тихоокеанскому времени.",
             ),

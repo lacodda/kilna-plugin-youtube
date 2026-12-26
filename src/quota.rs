@@ -1,11 +1,15 @@
 //! The day's quota of the Cloud project, counted over every space.
 //!
-//! YouTube gives a project one allowance a day - 10 000 units unless it was
-//! raised - and every channel signed in through the project spends from it.
-//! The day turns at midnight Pacific time. The plugin keeps what it spent in
-//! the machine's folder kilna hands it, so a space that uploads sees what
-//! another spent, and refuses a call the day can no longer pay for before
-//! it is made: a refusal costs nothing, an upload cut off costs its units.
+//! YouTube gives a project two allowances a day - 100 uploads, and 10 000
+//! units for everything else, unless they were raised - and every channel
+//! signed in through the project spends from them. The day turns at midnight
+//! Pacific time. The plugin keeps what it spent in the machine's folder kilna
+//! hands it, so a space that uploads sees what another spent, and refuses a
+//! call the day can no longer pay for before it is made: a refusal costs
+//! nothing, an upload cut off costs its place among the day's.
+//!
+//! An upload took 1 600 of the units once; YouTube counts it apart since 2026
+//! (<https://developers.google.com/youtube/v3/determine_quota_cost>).
 
 use std::path::{Path, PathBuf};
 
@@ -19,8 +23,18 @@ pub mod cost {
     /// A write: `videos.update`, `thumbnails.set`, and every change of a
     /// playlist or of what is in it.
     pub const WRITE: u32 = 50;
-    /// An upload: `videos.insert`.
-    pub const UPLOAD: u32 = 1600;
+}
+
+/// The uploads a project may open a day unless Google raised them.
+pub const UPLOADS_A_DAY: u32 = 100;
+
+/// Which of the day's two allowances a call spends from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Count {
+    /// Everything but an upload, in units.
+    Units,
+    /// `videos.insert`, one by one.
+    Uploads,
 }
 
 /// The zone the quota's day turns in.
@@ -31,6 +45,8 @@ struct Kept {
     /// The Pacific day, `YYYY-MM-DD`.
     day: String,
     used: u32,
+    #[serde(default)]
+    uploads: u32,
 }
 
 /// The ledger, as one run reads and writes it.
@@ -38,8 +54,9 @@ struct Kept {
 pub struct Ledger {
     path: PathBuf,
     limit: u32,
+    uploads_limit: u32,
     kept: Kept,
-    /// What this run spent.
+    /// The units this run spent.
     pub spent: u32,
 }
 
@@ -83,13 +100,21 @@ impl Ledger {
             .unwrap_or_else(|| Kept {
                 day: day.to_owned(),
                 used: 0,
+                uploads: 0,
             });
         Self {
             path,
             limit,
+            uploads_limit: UPLOADS_A_DAY,
             kept,
             spent: 0,
         }
+    }
+
+    /// The same ledger, of a project allowed `uploads` a day.
+    pub fn allowing(mut self, uploads: u32) -> Self {
+        self.uploads_limit = uploads;
+        self
     }
 
     #[cfg(test)]
@@ -99,6 +124,11 @@ impl Ledger {
 
     pub fn left(&self) -> u32 {
         self.limit.saturating_sub(self.kept.used)
+    }
+
+    /// The uploads the day still has.
+    pub fn uploads_left(&self) -> u32 {
+        self.uploads_limit.saturating_sub(self.kept.uploads)
     }
 
     /// Whether the day can still pay for `units`.
@@ -114,10 +144,19 @@ impl Ledger {
         self.keep();
     }
 
-    /// YouTube said the day is spent: count it so, so that no space asks
-    /// again before it turns.
-    pub fn exhausted(&mut self) {
-        self.kept.used = self.kept.used.max(self.limit);
+    /// Count one upload as opened, and keep it at once.
+    pub fn spend_upload(&mut self) {
+        self.kept.uploads += 1;
+        self.keep();
+    }
+
+    /// YouTube said an allowance is spent: count it so, so that no space asks
+    /// again before the day turns. The other one still pays.
+    pub fn exhausted(&mut self, count: Count) {
+        match count {
+            Count::Units => self.kept.used = self.kept.used.max(self.limit),
+            Count::Uploads => self.kept.uploads = self.kept.uploads.max(self.uploads_limit),
+        }
         self.keep();
     }
 
@@ -142,14 +181,40 @@ mod tests {
     fn what_one_space_spends_another_sees_the_same_day() {
         let dir = tempfile::tempdir().unwrap();
         let mut one = Ledger::open_on(dir.path(), 10_000, "2026-12-17");
-        one.spend(cost::UPLOAD);
+        one.spend_upload();
         one.spend(cost::WRITE);
 
         let two = Ledger::open_on(dir.path(), 10_000, "2026-12-17");
-        assert_eq!(two.used(), 1650);
-        assert_eq!(two.left(), 8350);
-        assert!(two.affords(cost::UPLOAD));
+        assert_eq!(two.used(), 50, "an upload takes none of the units");
+        assert_eq!(two.left(), 9950);
+        assert_eq!(two.uploads_left(), 99);
         assert_eq!(two.spent, 0);
+    }
+
+    #[test]
+    fn the_two_allowances_run_out_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ledger = Ledger::open_on(dir.path(), 10_000, "2026-12-17").allowing(2);
+        ledger.spend_upload();
+        ledger.spend_upload();
+        assert_eq!(ledger.uploads_left(), 0);
+        assert!(ledger.affords(cost::WRITE));
+
+        let mut other = Ledger::open_on(dir.path(), 10_000, "2026-12-18").allowing(2);
+        other.exhausted(Count::Units);
+        assert_eq!((other.left(), other.uploads_left()), (0, 2));
+    }
+
+    #[test]
+    fn a_day_kept_before_uploads_were_counted_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("quota.json"),
+            r#"{"day":"2026-12-17","used":1650}"#,
+        )
+        .unwrap();
+        let ledger = Ledger::open_on(dir.path(), 10_000, "2026-12-17");
+        assert_eq!((ledger.left(), ledger.uploads_left()), (8350, 100));
     }
 
     #[test]
@@ -160,10 +225,10 @@ mod tests {
     }
 
     #[test]
-    fn a_day_youtube_says_is_spent_refuses_the_next_upload() {
+    fn a_day_youtube_says_is_spent_refuses_the_next_call() {
         let dir = tempfile::tempdir().unwrap();
         let mut ledger = Ledger::open_on(dir.path(), 10_000, "2026-12-17");
-        ledger.exhausted();
+        ledger.exhausted(Count::Units);
         let again = Ledger::open_on(dir.path(), 10_000, "2026-12-17");
         assert!(!again.affords(cost::READ));
     }

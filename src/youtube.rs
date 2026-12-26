@@ -503,7 +503,7 @@ pub enum Upload {
 }
 
 /// Open a resumable upload of `file` with what `videos.insert` is sent: the
-/// call that costs the upload's units. Its address.
+/// call that takes one of the day's uploads. Its address.
 pub fn open_upload(api: &mut Api, file: &Path, size: u64, body: Value) -> Result<String, Failure> {
     let url = Api::upload_url(
         "videos",
@@ -516,7 +516,7 @@ pub fn open_upload(api: &mut Api, file: &Path, size: u64, body: Value) -> Result
         .header("X-Upload-Content-Length", size.to_string())
         .header("X-Upload-Content-Type", media_type(file))
         .payload(Payload::Json(body));
-    let answer = api.call(request, cost::UPLOAD)?;
+    let answer = api.open_upload(request)?;
     answer
         .header("Location")
         .map(str::to_owned)
@@ -590,7 +590,7 @@ pub fn send_file(
             failures += 1;
             if failures > 6 {
                 return match sent {
-                    Ok(answer) => Err(Failure::of(&answer)),
+                    Ok(answer) => Err(Failure::of_upload(&answer)),
                     Err(failure) => Err(failure),
                 };
             }
@@ -614,9 +614,9 @@ pub fn send_file(
             }
             404 | 410 => return Ok(Upload::Expired),
             _ => {
-                let failure = Failure::of(&answer);
-                if failure == Failure::Quota {
-                    api.ledger.exhausted();
+                let failure = Failure::of_upload(&answer);
+                if let Failure::Quota(count) = failure {
+                    api.ledger.exhausted(count);
                 }
                 return Err(failure);
             }

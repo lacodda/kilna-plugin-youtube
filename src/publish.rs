@@ -81,7 +81,13 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
         return Outcome::failed(words.no_folders());
     };
     let limit = number_setting(&call.settings, "daily_quota", 10_000.0).round() as u32;
-    let mut ledger = Ledger::open_on(&folders.machine, limit, &world.quota_day);
+    let uploads = number_setting(
+        &call.settings,
+        "daily_uploads",
+        f64::from(quota::UPLOADS_A_DAY),
+    )
+    .round() as u32;
+    let mut ledger = Ledger::open_on(&folders.machine, limit, &world.quota_day).allowing(uploads);
     let done = match call.command.as_str() {
         "publish" => publish(call, folders, &mut ledger, world, words),
         "sign_in" => sign_in(call, folders, &mut ledger, world, words),
@@ -96,11 +102,21 @@ pub fn run(call: &Invocation, world: &mut World) -> Outcome {
         "set_playlists" => playlists::set(call, folders, &mut ledger, world, words),
         _ => check(call, folders, &mut ledger, world, words),
     };
+    // The allowance a run stopped at is the one kilna is told of.
+    let of_uploads = done.as_ref().is_err_and(Failure::of_uploads);
     let mut outcome = done.unwrap_or_else(|failure| stopped(&failure, world.now, words));
-    outcome.quota = Some(Quota {
-        used: f64::from(ledger.spent),
-        left: f64::from(ledger.left()),
-        unit: "units".to_owned(),
+    outcome.quota = Some(if of_uploads {
+        Quota {
+            used: 0.0,
+            left: f64::from(ledger.uploads_left()),
+            unit: "uploads".to_owned(),
+        }
+    } else {
+        Quota {
+            used: f64::from(ledger.spent),
+            left: f64::from(ledger.left()),
+            unit: "units".to_owned(),
+        }
     });
     outcome
 }
@@ -337,13 +353,15 @@ fn publish(
     let (path, size, mark) = ready_file(&step, words)?;
     let resume = journal.session(&step.release, &mark);
     // The whole run is paid for before anything is listed or sent: a run
-    // the day cannot finish stops here, not halfway.
+    // the day cannot finish stops here, not halfway. The day's uploads are
+    // asked for only where one is opened: a video already on the channel is
+    // linked without any.
     let listing = if resume.is_none() {
         youtube::listing_cost(channel.videos)
     } else {
         0
     };
-    let needs = listing + cost::UPLOAD + extras(&step, make);
+    let needs = listing + extras(&step, make);
     if !api.ledger.affords(needs) {
         return Err(Failure::DayCannotPay {
             needs,

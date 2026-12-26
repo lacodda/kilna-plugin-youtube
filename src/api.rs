@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::auth::Session;
-use crate::quota::Ledger;
+use crate::quota::{Count, Ledger};
 
 /// What a request carries.
 #[derive(Debug, Clone)]
@@ -192,8 +192,10 @@ pub fn with_query(base: &str, query: &[(&str, &str)]) -> String {
 pub enum Failure {
     /// The day's quota cannot pay for what is asked: nothing was sent.
     DayCannotPay { needs: u32, left: u32 },
-    /// YouTube said the project's quota is spent.
-    Quota,
+    /// The day's uploads are all opened: nothing was sent.
+    NoUploadsLeft,
+    /// YouTube said the project's quota is spent: which of the two.
+    Quota(Count),
     /// The space's sign-in is gone, withdrawn or never made.
     SignedOut,
     /// YouTube answered no.
@@ -214,14 +216,28 @@ impl Failure {
     /// release can still go out by hand.
     pub fn stop(&self) -> Option<&'static str> {
         match self {
-            Self::DayCannotPay { .. } | Self::Quota => Some("quota"),
+            Self::DayCannotPay { .. } | Self::NoUploadsLeft | Self::Quota(_) => Some("quota"),
             Self::SignedOut => Some("signed_out"),
             _ => None,
         }
     }
 
-    /// The reason Google gives in an error answer.
+    /// Whether it is the day's uploads that ran out, and not its units.
+    pub fn of_uploads(&self) -> bool {
+        matches!(self, Self::NoUploadsLeft | Self::Quota(Count::Uploads))
+    }
+
+    /// The reason Google gives in an error answer to a call that spends
+    /// units; `of_upload` reads the answer to an upload.
     pub fn of(response: &Response) -> Self {
+        Self::read(response, Count::Units)
+    }
+
+    pub fn of_upload(response: &Response) -> Self {
+        Self::read(response, Count::Uploads)
+    }
+
+    fn read(response: &Response, spends: Count) -> Self {
         let body = response.json();
         let error = &body["error"];
         let reason = error["errors"][0]["reason"]
@@ -241,7 +257,7 @@ impl Failure {
                     .collect()
             });
         if matches!(reason.as_str(), "quotaExceeded" | "dailyLimitExceeded") {
-            return Self::Quota;
+            return Self::Quota(spends);
         }
         Self::Refused {
             status: response.status,
@@ -331,8 +347,26 @@ impl<'a> Api<'a> {
         self.ledger.spend(units);
         if answer.status >= 400 {
             let failure = Failure::of(&answer);
-            if failure == Failure::Quota {
-                self.ledger.exhausted();
+            if let Failure::Quota(count) = failure {
+                self.ledger.exhausted(count);
+            }
+            return Err(failure);
+        }
+        Ok(answer)
+    }
+
+    /// The call that opens an upload: one of the day's uploads and none of
+    /// its units, refused before it goes when there is none left.
+    pub fn open_upload(&mut self, request: Request) -> Result<Response, Failure> {
+        if self.ledger.uploads_left() == 0 {
+            return Err(Failure::NoUploadsLeft);
+        }
+        let answer = self.signed(request)?;
+        self.ledger.spend_upload();
+        if answer.status >= 400 {
+            let failure = Failure::of_upload(&answer);
+            if let Failure::Quota(count) = failure {
+                self.ledger.exhausted(count);
             }
             return Err(failure);
         }
@@ -485,7 +519,8 @@ mod tests {
             403,
             json!({"error": {"errors": [{"reason": "quotaExceeded"}], "message": "q"}}),
         );
-        assert_eq!(Failure::of(&quota), Failure::Quota);
+        assert_eq!(Failure::of(&quota), Failure::Quota(Count::Units));
+        assert_eq!(Failure::of_upload(&quota), Failure::Quota(Count::Uploads));
         let other = answer(
             400,
             json!({"error": {"errors": [{"reason": "invalidTitle"}], "message": "bad"}}),
@@ -532,9 +567,10 @@ mod tests {
         let mut api = Api::new(&mut script, &mut session, &mut ledger, &|_| {});
         assert_eq!(
             api.get("channels", &[("mine", "true")], 1),
-            Err(Failure::Quota)
+            Err(Failure::Quota(Count::Units))
         );
         assert_eq!(ledger.left(), 0);
+        assert_eq!(ledger.uploads_left(), 100, "the uploads are counted apart");
     }
 
     #[test]

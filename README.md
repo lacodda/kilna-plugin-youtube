@@ -108,7 +108,7 @@ A video is called deleted only for sure: the plugin put it on this channel itsel
 
 ## Quota
 
-A Google Cloud project gets 10 000 units of YouTube Data API a day, shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload costs about 1 600 units; a cover, a playlist entry or a new playlist 50 each; a read 1. So a day holds about five uploads with their covers and playlists. Reading the channel for links costs 1 unit and 2 more for every 50 videos; reading comments, 1 unit for every 100; an answer, 50; looking for pinned comments, 1 a video, and putting one up or changing it, 50; asking who can see the videos, 1 for every 50, and opening or closing one, 51; reading the playlists, 1 for every 50 videos in each and 1 for the front page, and every change of one, 50. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish, and tells kilna what each run spent and what the day has left.
+A Google Cloud project gets two allowances of YouTube Data API a day: 100 uploads, and 10 000 units for everything else. Both are shared by every channel signed in through it, and the day turns at midnight Pacific time. An upload takes one of the 100 and no units; a cover, a playlist entry or a new playlist takes 50 units each; a read 1. A video with its cover and one playlist comes to about 105 units, so a day holds some ninety of them. (An upload took 1 600 units before YouTube [counted it apart](https://developers.google.com/youtube/v3/determine_quota_cost), and the plugin before v0.10.0 stopped at the sixth.) Reading the channel for links costs 1 unit and 2 more for every 50 videos; reading comments, 1 unit for every 100; an answer, 50; looking for pinned comments, 1 a video, and putting one up or changing it, 50; asking who can see the videos, 1 for every 50, and opening or closing one, 51; reading the playlists, 1 for every 50 videos in each and 1 for the front page, and every change of one, 50. The plugin counts what every space spends on this machine, refuses a run the day can no longer finish - naming the allowance that ran out - and tells kilna what each run spent and what the day has left.
 
 ## Settings
 
@@ -118,6 +118,7 @@ In kilna: **Settings → Plugins → YouTube**.
 | --- | --- | --- |
 | `client` | empty | The OAuth client file of your Google Cloud project, chosen with **Choose…**. Kept as a copy for every space of this machine: a space with this empty uses the client set last. |
 | `daily_quota` | `10000` | The project's units a day, when Google raised them. |
+| `daily_uploads` | `100` | The project's uploads a day, when Google raised them. |
 | `synthetic` | on | Declare every video as altered or synthetic content. |
 | `make_playlists` | off | When a release is put out, make a playlist it stands in and the channel does not have, public. |
 | `category` | `10` | YouTube's category for every upload; 10 is Music. |
